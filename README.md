@@ -4,6 +4,12 @@
 
 # SaveIdeas
 
+[![Última versión](https://img.shields.io/github/v/release/Maek0s/SaveIdeas?style=flat-square&label=release&color=234CB5&logo=github)](https://github.com/Maek0s/SaveIdeas/releases/latest)
+[![Kotlin 2.3.0](https://img.shields.io/badge/Kotlin-2.3.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Compose Multiplatform 1.10.3](https://img.shields.io/badge/Compose%20Multiplatform-1.10.3-3957B5?style=flat-square&logo=jetpackcompose&logoColor=white)](https://kotlinlang.org/docs/multiplatform/compose-multiplatform.html)
+[![Android APK](https://img.shields.io/badge/Android-APK-236649?style=flat-square&logo=android&logoColor=white)](#descargar)
+[![Windows x64 MSI](https://img.shields.io/badge/Windows%20x64-MSI-234CB5?style=flat-square)](#descargar)
+
 SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece y retómala después con sus detalles, sus categorías y el contexto que necesitas para desarrollarla.
 
 ## Descargar
@@ -14,6 +20,13 @@ SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece
 | Windows | [Instalador MSI v1.0.6](https://github.com/Maek0s/SaveIdeas/releases/download/v1.0.6/SaveIdeas-v1.0.6-Windows-x64.msi) para Windows x64, con Java incluido |
 
 [Ver las notas de versión y todas las descargas](https://github.com/Maek0s/SaveIdeas/releases).
+
+## Próximas plataformas
+
+- **iOS.** Una versión para iPhone con la interfaz compartida de Compose Multiplatform. [Soporte oficial de iOS](https://kotlinlang.org/docs/multiplatform/supported-platforms.html).
+- **Linux.** Una versión de escritorio con Compose Desktop, que admite instaladores `.deb` y `.rpm`. [Empaquetado oficial para Linux](https://kotlinlang.org/docs/multiplatform/compose-native-distribution.html).
+
+macOS sigue previsto para una fase posterior.
 
 ## Tu cuaderno
 
@@ -75,15 +88,4 @@ El APK se genera en `androidApp/build/outputs/apk/debug/` y el MSI en `notebook/
 | [`notebook/src/desktopMain`](notebook/src/desktopMain) | Entrada y empaquetado para Windows con Compose Desktop |
 | [`notebook/src/commonTest`](notebook/src/commonTest) | Pruebas de persistencia, compatibilidad de datos, búsqueda y categorías |
 
-El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` define el contrato de una futura integración con IA. iOS y macOS quedan para futuras versiones.
-
-## Versionado
-
-[`version.txt`](version.txt) fija la versión de Android y Windows. Las publicaciones de GitHub usan tags con el prefijo `v`.
-
-| Tipo de cambio | Comando | Ejemplo |
-| --- | --- | --- |
-| Actualización habitual | `./scripts/update-version.ps1 -Level update` | `v1.0.6` → `v1.0.7` |
-| Funcionalidad grande | `./scripts/update-version.ps1 -Level feature` | `v1.0.6` → `v1.1.0` |
-
-Para publicar, incluye el cambio de versión en el commit, ejecuta las pruebas, compila ambos paquetes y adjúntalos a la release del tag correspondiente.
+El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` define el contrato de una futura integración con IA.
