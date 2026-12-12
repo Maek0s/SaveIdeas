@@ -1,0 +1,43 @@
+package com.maek0s.saveideas.desktop
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
+import com.maek0s.saveideas.ui.SaveIdeasApp
+import java.awt.Dimension
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
+import javax.swing.JOptionPane
+import okio.Path.Companion.toOkioPath
+
+fun main() {
+    val dataDirectory = System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)?.let { Path.of(it, "SaveIdeas") }
+        ?: Path.of(System.getProperty("user.home"), ".saveideas")
+    Files.createDirectories(dataDirectory)
+    FileChannel.open(dataDirectory.resolve("notebook.lock"), CREATE, WRITE).use { channel ->
+        val lock = channel.tryLock()
+        if (lock == null) {
+            JOptionPane.showMessageDialog(null, "SaveIdeas ya está abierto.", "SaveIdeas", JOptionPane.INFORMATION_MESSAGE)
+            return
+        }
+        lock.use {
+            val notebook = IdeaNotebook(JsonIdeaRepository(dataDirectory.toOkioPath()))
+            application {
+                Window(
+                    onCloseRequest = ::exitApplication,
+                    title = "SaveIdeas",
+                    state = rememberWindowState(width = 1140.dp, height = 780.dp),
+                ) {
+                    window.minimumSize = Dimension(360, 480)
+                    SaveIdeasApp(notebook)
+                }
+            }
+        }
+    }
+}
