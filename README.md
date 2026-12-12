@@ -22,9 +22,15 @@ SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece
 - **Encuentra.** Busca por título o contenido, usa **Categorías** para filtrar y marca con una estrella las ideas que quieras tener a mano.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir y guardar directamente en el cuaderno.
 
+## Ideas de ejemplo
+
+1. **Proyecto de código · Gestor de tareas por proyecto.** Crear una app local con un tablero Kanban, filtros por prioridad y guardado automático.
+2. **Vídeo · Serie documental.** Grabar cómo cambia el barrio a lo largo del día y preparar una entrevista.
+3. **Diseño · Identidad de un estudio creativo.** Reunir referencias visuales y definir el tono de la marca.
+
 <p>
-  <img src="docs/screenshots/android-notebook.png" width="245" alt="Cuaderno de SaveIdeas con búsqueda, favoritas y categorías">
-  <img src="docs/screenshots/android-editor.png" width="245" alt="Editor de SaveIdeas con el título, los detalles y varias categorías seleccionadas">
+  <img src="docs/screenshots/android-notebook.png" width="245" alt="Cuaderno de SaveIdeas con un gestor de tareas por proyecto como primera idea">
+  <img src="docs/screenshots/android-editor.png" width="245" alt="Editor con los detalles del gestor de tareas y las categorías Desarrollo y Productividad">
   <img src="docs/screenshots/android-categories.png" width="245" alt="Administrador de categorías con controles para crear, renombrar y eliminar">
 </p>
 
