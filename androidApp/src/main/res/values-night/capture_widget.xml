@@ -1,0 +1,7 @@
+<resources>
+    <color name="capture_widget_surface">#1A2434</color>
+    <color name="capture_widget_border">#52647D</color>
+    <color name="capture_widget_text">#F0F4FA</color>
+    <color name="capture_widget_subtitle">#B6C2D3</color>
+    <color name="notebook_launch_background">#1A2434</color>
+</resources>

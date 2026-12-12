@@ -1,15 +1,15 @@
 package com.maek0s.saveideas.ui
 
 import com.maek0s.saveideas.application.IdeaNotebook
-import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.InvalidCategoryName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 internal data class NotebookState(
-    val ideas: List<Idea>? = null,
     val busy: Boolean = false,
     val error: String? = null,
 )
@@ -19,33 +19,41 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
     val state = mutableState.asStateFlow()
 
     suspend fun load(): Boolean =
-        run("No se pudo abrir el cuaderno. Vuelve a intentarlo.") { notebook.list() }
+        run("No se pudo abrir el cuaderno. Vuelve a intentarlo.") { notebook.load() } != null
 
     suspend fun save(draft: IdeaDraft, id: String?): Boolean =
-        run("No se pudieron guardar los cambios. Vuelve a intentarlo.") { notebook.save(draft, id) }
+        run("No se pudieron guardar los cambios. Vuelve a intentarlo.") { notebook.save(draft, id) } != null
 
     suspend fun toggleFavorite(id: String): Boolean =
-        run("No se pudo actualizar la idea. Vuelve a intentarlo.") { notebook.toggleFavorite(id) }
+        run("No se pudo actualizar la idea. Vuelve a intentarlo.") { notebook.toggleFavorite(id) } != null
 
     suspend fun delete(id: String): Boolean =
-        run("No se pudo eliminar la idea. Vuelve a intentarlo.") { notebook.delete(id) }
+        run("No se pudo eliminar la idea. Vuelve a intentarlo.") { notebook.delete(id) } != null
+
+    suspend fun createCategory(name: String): IdeaCategory? =
+        run("No se pudo crear la categoría. Vuelve a intentarlo.") { notebook.createCategory(name) }
+
+    suspend fun renameCategory(id: String, name: String): Boolean =
+        run("No se pudo renombrar la categoría. Vuelve a intentarlo.") { notebook.renameCategory(id, name) } != null
+
+    suspend fun deleteCategory(id: String): Boolean =
+        run("No se pudo eliminar la categoría. Vuelve a intentarlo.") { notebook.deleteCategory(id) } != null
 
     fun clearError() = mutableState.update { it.copy(error = null) }
 
-    private suspend fun run(error: String, action: suspend () -> List<Idea>): Boolean {
+    private suspend fun <T : Any> run(error: String, action: suspend () -> T): T? {
         val previous = mutableState.value
         if (previous.busy || !mutableState.compareAndSet(previous, previous.copy(busy = true, error = null))) {
-            return false
+            return null
         }
         return try {
-            val ideas = action()
-            mutableState.update { it.copy(ideas = ideas) }
-            true
+            action()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            mutableState.update { it.copy(error = error) }
-            false
+        } catch (failure: Exception) {
+            val message = if (failure is InvalidCategoryName) failure.message ?: error else error
+            mutableState.update { it.copy(error = message) }
+            null
         } finally {
             mutableState.update { it.copy(busy = false) }
         }

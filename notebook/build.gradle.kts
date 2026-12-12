@@ -25,7 +25,6 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
-            implementation("org.jetbrains.compose.material3:material3:1.9.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
             implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1")
@@ -56,6 +55,7 @@ compose.desktop {
             vendor = "SaveIdeas"
             modules("java.sql", "jdk.unsupported")
             windows {
+                iconFile.set(project.file("packaging/windows/saveideas.ico"))
                 menuGroup = "SaveIdeas"
                 shortcut = true
                 upgradeUuid = "b9cbbd13-43b4-4bdb-b7a8-cda56dbf1704"

@@ -2,6 +2,8 @@ package com.maek0s.saveideas.infrastructure
 
 import com.maek0s.saveideas.application.IdeaRepository
 import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaCategory
+import com.maek0s.saveideas.domain.NotebookContents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -9,6 +11,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
+
+private const val CURRENT_SCHEMA = 2
 
 class JsonIdeaRepository(
     private val directory: Path,
@@ -18,17 +22,18 @@ class JsonIdeaRepository(
     private val temporary = directory / "notebook.tmp"
     private val json = Json { encodeDefaults = true }
 
-    override suspend fun list(): List<Idea> = withContext(Dispatchers.IO) {
-        if (!fileSystem.exists(file)) return@withContext emptyList()
+    override suspend fun load(): NotebookContents = withContext(Dispatchers.IO) {
+        if (!fileSystem.exists(file)) return@withContext NotebookContents()
         val notebook = fileSystem.read(file) { json.decodeFromString<StoredNotebook>(readUtf8()) }
-        check(notebook.schema == 1) { "Formato de cuaderno incompatible." }
-        notebook.ideas
+        check(notebook.schema in 1..CURRENT_SCHEMA) { "Formato de cuaderno incompatible." }
+        NotebookContents(notebook.ideas, notebook.categories)
     }
 
-    override suspend fun replace(ideas: List<Idea>) = withContext(Dispatchers.IO) {
+    override suspend fun replace(contents: NotebookContents) = withContext(Dispatchers.IO) {
         fileSystem.createDirectories(directory)
         try {
-            fileSystem.write(temporary) { writeUtf8(json.encodeToString(StoredNotebook(1, ideas))) }
+            val notebook = StoredNotebook(CURRENT_SCHEMA, contents.ideas, contents.categories)
+            fileSystem.write(temporary) { writeUtf8(json.encodeToString(notebook)) }
             fileSystem.atomicMove(temporary, file)
         } finally {
             fileSystem.delete(temporary)
@@ -36,5 +41,9 @@ class JsonIdeaRepository(
     }
 
     @Serializable
-    private data class StoredNotebook(val schema: Int, val ideas: List<Idea>)
+    private data class StoredNotebook(
+        val schema: Int,
+        val ideas: List<Idea>,
+        val categories: List<IdeaCategory> = emptyList(),
+    )
 }

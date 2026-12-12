@@ -1,54 +1,83 @@
+<p align="center">
+  <img src="notebook/src/desktopMain/resources/saveideas.png" width="72" alt="Logo de SaveIdeas">
+</p>
+
 # SaveIdeas
 
-Cuaderno creativo para capturar una idea en el momento en que aparece y recuperar sus detalles cuando llegue el momento de trabajar en ella.
+SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece y retómala después con sus detalles, sus categorías y el contexto que necesitas para desarrollarla.
 
-## Descargar v1.0.0
+## Descargar
 
-La primera distribución incluye un APK de prueba para Android y un instalador MSI para Windows x64. La descarga está disponible en [GitHub Releases](https://github.com/Maek0s/SaveIdeas/releases/tag/v1.0.0).
+| Plataforma | Descarga |
+| --- | --- |
+| Android | [APK de pruebas v1.0.6](https://github.com/Maek0s/SaveIdeas/releases/download/v1.0.6/SaveIdeas-v1.0.6-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
+| Windows | [Instalador MSI v1.0.6](https://github.com/Maek0s/SaveIdeas/releases/download/v1.0.6/SaveIdeas-v1.0.6-Windows-x64.msi) para Windows x64, con Java incluido |
 
-## Qué puedes hacer
+[Ver las notas de versión y todas las descargas](https://github.com/Maek0s/SaveIdeas/releases).
 
-- Capturar una idea con un título, detalles y etiquetas. Basta con el título si quieres apuntarla rápido.
-- Editar y eliminar ideas, marcar favoritas y buscar por título, detalles o etiquetas.
-- Trabajar sin conexión. Cada dispositivo guarda su propio cuaderno y no hay sincronización entre instalaciones.
+## Tu cuaderno
 
-En Windows el cuaderno se guarda en `%LOCALAPPDATA%\SaveIdeas\notebook.json`. En Android se guarda en el almacenamiento privado de la aplicación.
+- **Captura.** Pulsa **Nueva idea** y escribe un título. Puedes añadir detalles y marcar varias categorías en el mismo editor.
+- **Organiza.** Desde **Administrar categorías** puedes crear, renombrar y eliminar categorías reutilizables. Al eliminar una, SaveIdeas retira esa asignación de las ideas asociadas.
+- **Encuentra.** Busca por título o contenido, usa **Categorías** para filtrar y marca con una estrella las ideas que quieras tener a mano.
+- **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir y guardar directamente en el cuaderno.
 
-## Desarrollo
+<p>
+  <img src="docs/screenshots/android-notebook.png" width="245" alt="Cuaderno de SaveIdeas con búsqueda, favoritas y categorías">
+  <img src="docs/screenshots/android-editor.png" width="245" alt="Editor de SaveIdeas con el título, los detalles y varias categorías seleccionadas">
+  <img src="docs/screenshots/android-categories.png" width="245" alt="Administrador de categorías con controles para crear, renombrar y eliminar">
+</p>
 
-Requiere JDK 21 y Android SDK Platform 36 para compilar Android. Puedes configurar el SDK en Android Studio o mediante `ANDROID_HOME`. El repositorio incluye el Gradle Wrapper.
+## Dónde se guardan las ideas
+
+SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno.
+
+| Plataforma | Ubicación |
+| --- | --- |
+| Android | Almacenamiento privado de la aplicación |
+| Windows | `%LOCALAPPDATA%\SaveIdeas\notebook.json` |
+
+## Compilar y ejecutar
+
+Usa **JDK 21**. Para Android, instala **Android SDK Platform 36** y deja que Android Studio configure la ruta del SDK o define `ANDROID_HOME`. El repositorio incluye el Gradle Wrapper.
 
 ```powershell
-# Ejecutar Windows en modo desarrollo
+git clone https://github.com/Maek0s/SaveIdeas.git
+cd SaveIdeas
+
+# Abrir la app de escritorio
 .\gradlew.bat :notebook:run
 
 # Ejecutar las pruebas compartidas
 .\gradlew.bat :notebook:desktopTest
 
-# Compilar el APK de pruebas
+# Generar el APK de pruebas
 .\gradlew.bat :androidApp:assembleDebug
 
-# Crear los paquetes de Windows desde Windows
-.\gradlew.bat :notebook:createDistributable :notebook:packageMsi
+# Generar el instalador de escritorio desde Windows
+.\gradlew.bat :notebook:packageMsi
 ```
 
-El APK se genera en `androidApp/build/outputs/apk/debug/`. Los paquetes de Windows se generan en `notebook/build/compose/binaries/main/`.
+El APK se genera en `androidApp/build/outputs/apk/debug/` y el MSI en `notebook/build/compose/binaries/main/msi/`.
 
-## Arquitectura
+## Estructura del proyecto
 
-`notebook/src/commonMain` contiene la interfaz de Compose Multiplatform, el dominio y los casos de uso. La persistencia implementa el contrato `IdeaRepository` con un archivo JSON versionado que se reemplaza de forma atómica.
+| Ruta | Responsabilidad |
+| --- | --- |
+| [`notebook/src/commonMain`](notebook/src/commonMain) | Dominio, casos de uso, almacenamiento JSON e interfaz compartida con Kotlin y Compose Multiplatform |
+| [`androidApp`](androidApp) | Actividades Android con Jetpack Compose y widget de pantalla de inicio |
+| [`notebook/src/desktopMain`](notebook/src/desktopMain) | Entrada y empaquetado para Windows con Compose Desktop |
+| [`notebook/src/commonTest`](notebook/src/commonTest) | Pruebas de persistencia, compatibilidad de datos, búsqueda y categorías |
 
-`androidApp` abre la interfaz compartida mediante Jetpack Compose y `notebook/src/desktopMain` contiene el punto de entrada de Compose Desktop para Windows. iOS y macOS quedan para futuras versiones.
-
-El contrato `IdeaConnector` define los datos que podrá recibir una futura integración con IA. En la primera versión el contrato queda sin proveedor ni envío de datos.
+El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` define el contrato de una futura integración con IA. iOS y macOS quedan para futuras versiones.
 
 ## Versionado
 
-La versión inicial es `v1.0.0`. `version.txt` alimenta la versión de Android y Windows. Los tags de Git llevan el prefijo `v`.
+[`version.txt`](version.txt) fija la versión de Android y Windows. Las publicaciones de GitHub usan tags con el prefijo `v`.
 
-| Cambio | Comando | Ejemplo |
+| Tipo de cambio | Comando | Ejemplo |
 | --- | --- | --- |
-| Actualización habitual | `./scripts/update-version.ps1 -Level update` | `v1.0.0` → `v1.0.1` |
-| Funcionalidad grande | `./scripts/update-version.ps1 -Level feature` | `v1.0.1` → `v1.1.0` |
+| Actualización habitual | `./scripts/update-version.ps1 -Level update` | `v1.0.6` → `v1.0.7` |
+| Funcionalidad grande | `./scripts/update-version.ps1 -Level feature` | `v1.0.6` → `v1.1.0` |
 
-Tras actualizar la versión, incluye `version.txt` en el commit, ejecuta las pruebas y compila ambos paquetes. Crea un tag anotado en ese commit con la versión que se vaya a publicar y adjunta los binarios a la release correspondiente.
+Para publicar, incluye el cambio de versión en el commit, ejecuta las pruebas, compila ambos paquetes y adjúntalos a la release del tag correspondiente.

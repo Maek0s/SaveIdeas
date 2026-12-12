@@ -1,0 +1,22 @@
+<resources>
+    <string name="capture_widget_title">Capturar idea</string>
+    <string name="capture_widget_action">Nueva idea</string>
+    <string name="capture_widget_brand">SaveIdeas</string>
+    <string name="capture_widget_description">Abre el editor para escribir y guardar una idea rápidamente.</string>
+    <color name="capture_widget_surface">#F4F6F9</color>
+    <color name="capture_widget_border">#C5D0E1</color>
+    <color name="capture_widget_text">#182234</color>
+    <color name="capture_widget_subtitle">#4D5C71</color>
+    <color name="notebook_launch_background">#FFFFFF</color>
+
+    <style name="Theme.SaveIdeas" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/notebook_launch_background</item>
+    </style>
+
+    <style name="Theme.SaveIdeas.QuickCapture" parent="Theme.SaveIdeas">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

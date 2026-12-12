@@ -1,5 +1,7 @@
 package com.maek0s.saveideas.desktop
 
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -15,6 +17,7 @@ import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import javax.swing.JOptionPane
 import okio.Path.Companion.toOkioPath
+import org.jetbrains.skia.Image
 
 fun main() {
     val dataDirectory = System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)?.let { Path.of(it, "SaveIdeas") }
@@ -28,11 +31,15 @@ fun main() {
         }
         lock.use {
             val notebook = IdeaNotebook(JsonIdeaRepository(dataDirectory.toOkioPath()))
+            val icon = object {}.javaClass.getResourceAsStream("/saveideas.png")?.use {
+                BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
+            }
             application {
                 Window(
                     onCloseRequest = ::exitApplication,
                     title = "SaveIdeas",
-                    state = rememberWindowState(width = 1140.dp, height = 780.dp),
+                    icon = icon,
+                    state = rememberWindowState(width = 980.dp, height = 760.dp),
                 ) {
                     window.minimumSize = Dimension(360, 480)
                     SaveIdeasApp(notebook)

@@ -1,23 +1,27 @@
 package com.maek0s.saveideas.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 
 private enum class Confirmation { Discard, Delete }
@@ -25,99 +29,194 @@ private enum class Confirmation { Discard, Delete }
 @Composable
 internal fun IdeaEditor(
     idea: Idea?,
-    busy: Boolean,
-    error: String?,
+    categories: List<IdeaCategory>,
+    model: NotebookModel,
+    state: NotebookState,
     onClose: () -> Unit,
     onSave: (IdeaDraft) -> Unit,
     onDelete: (() -> Unit)?,
+    focusTitleOnOpen: Boolean = false,
+    initialCategoryIds: List<String> = idea?.categoryIds.orEmpty(),
+    overlay: Boolean = false,
+    handleBack: NotebookBackHandler = { _, _ -> },
 ) {
-    val initialTags = idea?.tags?.joinToString(", ").orEmpty()
+    val (busy, error) = state
     var title by rememberSaveable { mutableStateOf(idea?.title.orEmpty()) }
     var details by rememberSaveable { mutableStateOf(idea?.details.orEmpty()) }
-    var tags by rememberSaveable { mutableStateOf(initialTags) }
+    var categoryIds by rememberSaveable { mutableStateOf(initialCategoryIds) }
+    var managingCategories by rememberSaveable { mutableStateOf(false) }
+    var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<Confirmation?>(null) }
     val titleFocus = remember { FocusRequester() }
+    val editorScroll = rememberScrollState()
+    val confirmationScroll = rememberScrollState()
+    val colors = notebookColors
+    val availableIds = remember(categories) { categories.mapTo(mutableSetOf(), IdeaCategory::id) }
+    val selectedIds = categoryIds.filter(availableIds::contains)
+
+    if (managingCategories) {
+        CategoryManager(
+            categories, model, state,
+            onClose = { model.clearError(); managingCategories = false },
+            handleBack = handleBack, overlay = overlay,
+        )
+        return
+    }
+
     val close = {
         when {
             busy -> Unit
             confirm != null -> confirm = null
-            title != idea?.title.orEmpty() || details != idea?.details.orEmpty() || tags != initialTags -> confirm = Confirmation.Discard
+            title != idea?.title.orEmpty() || details != idea?.details.orEmpty() ||
+                selectedIds.toSet() != initialCategoryIds.filter(availableIds::contains).toSet() -> confirm = Confirmation.Discard
             else -> onClose()
         }
     }
-
-    Dialog(onDismissRequest = close, properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        Surface(
-            Modifier.padding(12.dp).widthIn(max = 590.dp).fillMaxWidth().imePadding(),
-            shape = RoundedCornerShape(20.dp), tonalElevation = 4.dp,
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    val heading = when (confirm) {
-                        Confirmation.Delete -> "¿Eliminar esta idea?"
-                        Confirmation.Discard -> "¿Descartar los cambios?"
-                        null -> if (idea == null) "Nueva idea" else "Editar idea"
-                    }
-                    Text(heading, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    IconButton(onClick = close, enabled = !busy, modifier = Modifier.size(48.dp).semantics { contentDescription = "Cerrar editor" }) {
-                        Mark(Glyph.Close)
+    val save = {
+        if (title.isBlank()) {
+            titleError = true
+            titleFocus.requestFocus()
+        } else {
+            onSave(IdeaDraft(title, details, selectedIds))
+        }
+        Unit
+    }
+    val heading = when {
+        confirm == Confirmation.Delete -> "¿Eliminar esta idea?"
+        confirm == Confirmation.Discard -> "¿Descartar los cambios?"
+        else -> if (idea == null) null else "Editar idea"
+    }
+    val scroll = if (confirm == null) editorScroll else confirmationScroll
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(if (overlay) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (!overlay && heading != null) {
+                NotebookText(heading, Modifier.padding(bottom = 8.dp).semantics { heading() }, role = TextRole.Page)
+            }
+            if (confirm == null) {
+                NotebookField(
+                    value = title,
+                    onValueChange = { if (it.length <= 140) { title = it; titleError = false } },
+                    label = "Título (obligatorio)",
+                    placeholder = "Título",
+                    modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                    visibleLabel = false,
+                    issue = if (titleError) "Escribe un título para guardar la idea." else null,
+                    readOnly = busy,
+                    underlined = true,
+                    textRole = if (overlay) TextRole.Section else TextRole.Page,
+                )
+                LaunchedEffect(focusTitleOnOpen, busy) {
+                    if (focusTitleOnOpen && !busy && !titleFocusedOnOpen) {
+                        titleFocusedOnOpen = titleFocus.requestFocus()
                     }
                 }
-
-                if (confirm == null) {
-                    OutlinedTextField(
-                        title, { if (it.length <= 140) { title = it; titleError = false } },
-                        Modifier.fillMaxWidth().focusRequester(titleFocus), label = { Text("Título (obligatorio)") },
-                        placeholder = { Text("Dale un nombre a tu idea") }, singleLine = true, readOnly = busy,
-                        isError = titleError, supportingText = if (titleError) { { Text("Escribe un título para guardar la idea.") } } else null,
-                    )
-                    OutlinedTextField(
-                        details, { details = it }, Modifier.fillMaxWidth(), label = { Text("Detalles") },
-                        placeholder = { Text("Añade contexto, preguntas o próximos pasos.") }, minLines = 4, maxLines = 8, readOnly = busy,
-                    )
-                    OutlinedTextField(
-                        tags, { if (it.length <= 500) tags = it }, Modifier.fillMaxWidth(), label = { Text("Etiquetas") },
-                        placeholder = { Text("Ej. vídeo, guion, proyecto personal") },
-                        supportingText = { Text("Separa las etiquetas con comas.") }, singleLine = true, readOnly = busy,
-                    )
-                    if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onDelete != null) {
-                            TextButton(onClick = { confirm = Confirmation.Delete }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                NotebookField(
+                    value = details,
+                    onValueChange = { details = it },
+                    label = "Detalles",
+                    placeholder = "Escribe tu idea…",
+                    modifier = Modifier.fillMaxWidth(),
+                    visibleLabel = false,
+                    minLines = if (overlay) 3 else 6,
+                    maxLines = 12,
+                    readOnly = busy,
+                    underlined = true,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NotebookText("Categorías", role = TextRole.Action)
+                        NotebookButton("Administrar categorías", {
+                            model.clearError()
+                            managingCategories = true
+                        }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
+                    }
+                    if (categories.isEmpty()) {
+                        NotebookText("Aún no hay categorías.", role = TextRole.Small, color = colors.secondary)
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (category in categories) {
+                                CategoryOption(category.name, category.id in selectedIds, multiple = true, enabled = !busy) {
+                                    categoryIds = if (category.id in selectedIds) selectedIds - category.id else selectedIds + category.id
+                                }
                             }
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Button(onClick = {
-                            if (title.isBlank()) {
-                                titleError = true
-                                titleFocus.requestFocus()
-                            } else {
-                                onSave(IdeaDraft(title, details, tags))
-                            }
-                        }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(if (busy) "Guardando…" else "Guardar idea")
                         }
                     }
-                } else {
-                    val deleting = confirm == Confirmation.Delete
-                    Text(if (deleting) "La idea se eliminará de este dispositivo." else "Perderás los cambios que todavía no has guardado.")
-                    if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { confirm = null }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Volver a la idea")
-                        }
-                        Button(
-                            onClick = { if (deleting) onDelete?.invoke() else onClose() }, enabled = !busy,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(if (!deleting) "Descartar cambios" else if (busy) "Eliminando…" else "Eliminar idea")
-                        }
+                }
+                EditorError(error)
+                if (onDelete != null) {
+                    NotebookDivider()
+                    NotebookButton(
+                        "Eliminar idea", { confirm = Confirmation.Delete },
+                        style = ActionStyle.Destructive, icon = Glyph.Trash, enabled = !busy,
+                    )
+                }
+            } else {
+                val deleting = confirm == Confirmation.Delete
+                NotebookText(
+                    if (deleting) "La idea se eliminará de este dispositivo."
+                    else "Perderás los cambios que todavía no has guardado.",
+                    color = colors.secondary,
+                )
+                EditorError(error)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NotebookButton("Volver a la idea", { confirm = null }, enabled = !busy, style = ActionStyle.Secondary)
+                    NotebookButton(
+                        if (!deleting) "Descartar cambios" else if (busy) "Eliminando…" else "Eliminar idea",
+                        { if (deleting) onDelete?.invoke() else onClose() },
+                        enabled = !busy,
+                        style = ActionStyle.Destructive,
+                    )
+                }
+            }
+        }
+    }
+    if (overlay) {
+        val shape = RoundedCornerShape(8.dp)
+        Dialog(onDismissRequest = close, properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+            Column(
+                Modifier.padding(12.dp).widthIn(max = 590.dp).fillMaxWidth().imePadding()
+                    .clip(shape).background(colors.panel).border(1.dp, colors.line, shape)
+                    .verticalScroll(scroll),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (heading == null) Spacer(Modifier.weight(1f))
+                    else NotebookText(heading, Modifier.weight(1f).semantics { heading() }, role = TextRole.Brand)
+                    IconAction(Glyph.Close, "Cerrar editor", close, enabled = !busy)
+                }
+                NotebookDivider()
+                body()
+                if (confirm == null) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+                        NotebookButton(if (busy) "Guardando…" else "Guardar idea", save, enabled = !busy)
                     }
                 }
             }
         }
+    } else {
+        handleBack(true, close)
+        NotebookScreen(back = close, backEnabled = !busy, background = colors.panel, action = {
+            if (confirm == null) {
+                NotebookButton(if (busy) "Guardando…" else "Guardar", save, enabled = !busy)
+            }
+        }) {
+            Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(scroll)) { body() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorError(error: String?) {
+    if (error != null) {
+        NotebookText(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = notebookColors.danger)
     }
 }

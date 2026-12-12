@@ -4,7 +4,7 @@ data class IdeaForConnector(
     val id: String,
     val title: String,
     val details: String,
-    val tags: List<String>,
+    val categoryNames: List<String>,
 )
 
 /** Boundary for a future handoff triggered from the notebook. */
