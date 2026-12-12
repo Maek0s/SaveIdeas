@@ -9,7 +9,7 @@ plugins {
     id("org.jetbrains.compose")
 }
 
-val releaseVersion = rootProject.file("version.txt").readText().trim()
+val releaseVersion = providers.gradleProperty("saveIdeasVersion").get()
 version = releaseVersion
 
 kotlin {

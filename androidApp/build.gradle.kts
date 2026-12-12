@@ -3,7 +3,7 @@ plugins {
     kotlin("plugin.compose")
 }
 
-val releaseVersion = rootProject.file("version.txt").readText().trim()
+val releaseVersion = providers.gradleProperty("saveIdeasVersion").get()
 val (major, minor, patch) = releaseVersion.split(".").map(String::toInt)
 require(major in 1..255 && minor in 0..255 && patch in 0..255)
 
