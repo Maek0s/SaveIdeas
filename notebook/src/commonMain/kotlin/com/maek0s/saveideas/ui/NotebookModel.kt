@@ -3,7 +3,9 @@ package com.maek0s.saveideas.ui
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
-import com.maek0s.saveideas.domain.InvalidCategoryName
+import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.InvalidName
+import com.maek0s.saveideas.domain.ReminderPreset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +41,18 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
     suspend fun deleteCategory(id: String): Boolean =
         run("No se pudo eliminar la categoría. Vuelve a intentarlo.") { notebook.deleteCategory(id) } != null
 
+    suspend fun createProject(name: String): IdeaProject? =
+        run("No se pudo crear el proyecto. Vuelve a intentarlo.") { notebook.createProject(name) }
+
+    suspend fun renameProject(id: String, name: String): Boolean =
+        run("No se pudo renombrar el proyecto. Vuelve a intentarlo.") { notebook.renameProject(id, name) } != null
+
+    suspend fun deleteProject(id: String): Boolean =
+        run("No se pudo eliminar el proyecto. Vuelve a intentarlo.") { notebook.deleteProject(id) } != null
+
+    suspend fun setDefaultReminder(preset: ReminderPreset): Boolean =
+        run("No se pudo guardar el plazo por defecto. Vuelve a intentarlo.") { notebook.setDefaultReminder(preset) } != null
+
     fun clearError() = mutableState.update { it.copy(error = null) }
 
     private suspend fun <T : Any> run(error: String, action: suspend () -> T): T? {
@@ -51,7 +65,7 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            val message = if (failure is InvalidCategoryName) failure.message ?: error else error
+            val message = if (failure is InvalidName) failure.message ?: error else error
             mutableState.update { it.copy(error = message) }
             null
         } finally {

@@ -3,8 +3,11 @@ package com.maek0s.saveideas.application
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.categoryName
+import com.maek0s.saveideas.domain.projectName
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -40,6 +43,12 @@ class IdeaNotebook(
             val categoryIds = draft.categoryIds.distinct()
             val knownIds = contents.categories.mapTo(mutableSetOf(), IdeaCategory::id)
             check(knownIds.containsAll(categoryIds))
+            val projectId = draft.projectId
+            check(projectId == null || contents.projects.any { it.id == projectId })
+            // A past reminder coming back from an editor that was open while it fired must not fire again;
+            // one that is still pending in storage (not delivered yet) is kept.
+            val stored = contents.ideas.find { it.id == id }
+            val remindAt = draft.remindAt?.takeIf { it > now || it == stored?.remindAt }
             val ideas = if (id == null) {
                 contents.ideas + Idea(
                     id = Uuid.random().toString(),
@@ -49,17 +58,29 @@ class IdeaNotebook(
                     createdAt = now,
                     updatedAt = now,
                     categoryIds = categoryIds,
+                    projectId = projectId,
+                    remindAt = remindAt,
                 )
             } else {
                 check(contents.ideas.any { it.id == id })
                 contents.ideas.map { idea ->
                     if (idea.id == id) idea.copy(
-                        title = title, details = details, updatedAt = now, categoryIds = categoryIds,
+                        title = title, details = details, updatedAt = now, categoryIds = categoryIds, projectId = projectId,
+                        remindAt = remindAt,
                     ) else idea
                 }
             }
             contents.copy(ideas = ideas)
         }.ideas
+    }
+
+    /** Marks the reminders of [ids] as delivered; ideas that no longer exist are ignored. */
+    suspend fun completeReminders(ids: Collection<String>): NotebookContents = update { contents ->
+        contents.copy(ideas = contents.ideas.map { if (it.id in ids) it.copy(remindAt = null) else it })
+    }
+
+    suspend fun setDefaultReminder(preset: ReminderPreset): NotebookContents = update { contents ->
+        contents.copy(settings = contents.settings.copy(defaultReminder = preset))
     }
 
     suspend fun toggleFavorite(id: String) = update { contents ->
@@ -91,6 +112,29 @@ class IdeaNotebook(
             ideas = contents.ideas.map { idea ->
                 if (id in idea.categoryIds) idea.copy(categoryIds = idea.categoryIds - id) else idea
             },
+        )
+    }
+
+    suspend fun createProject(input: String): IdeaProject {
+        val id = Uuid.random().toString()
+        val contents = update {
+            val name = projectName(input, it.projects)
+            it.copy(projects = it.projects + IdeaProject(id, name))
+        }
+        return contents.projects.last()
+    }
+
+    suspend fun renameProject(id: String, input: String): NotebookContents = update { contents ->
+        check(contents.projects.any { it.id == id })
+        val name = projectName(input, contents.projects.filterNot { it.id == id })
+        contents.copy(projects = contents.projects.map { if (it.id == id) it.copy(name = name) else it })
+    }
+
+    /** Removes the project; its ideas stay in the notebook without a project. */
+    suspend fun deleteProject(id: String): NotebookContents = update { contents ->
+        contents.copy(
+            projects = contents.projects.filterNot { it.id == id },
+            ideas = contents.ideas.map { idea -> if (idea.projectId == id) idea.copy(projectId = null) else idea },
         )
     }
 

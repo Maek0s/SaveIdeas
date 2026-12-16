@@ -24,6 +24,8 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.domain.IdeaCategory
+import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.ProjectFilter
 
 @Composable
 internal fun CategoryFilterScreen(
@@ -64,7 +66,60 @@ internal fun CategoryFilterScreen(
 }
 
 @Composable
-internal fun CategoryOption(label: String, selected: Boolean, multiple: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun ProjectFilterScreen(
+    projects: List<IdeaProject>,
+    selected: ProjectFilter,
+    busy: Boolean,
+    onManage: () -> Unit,
+    onSelect: (ProjectFilter) -> Unit,
+    onClose: () -> Unit,
+) {
+    NotebookScreen("Proyectos", onClose, backEnabled = !busy) {
+        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 700.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                NotebookButton("Administrar proyectos", onManage, enabled = !busy, style = ActionStyle.Secondary, icon = Glyph.Folder)
+                if (projects.isEmpty()) {
+                    NotebookText(
+                        "Aún no hay proyectos. Crea uno para agrupar sus ideas.",
+                        role = TextRole.Small, color = notebookColors.secondary,
+                    )
+                } else {
+                    Column(Modifier.selectableGroup()) {
+                        NotebookDivider()
+                        CategoryOption("Todas las ideas", selected == ProjectFilter.All, multiple = false, enabled = !busy) {
+                            onSelect(ProjectFilter.All)
+                        }
+                        NotebookDivider()
+                        CategoryOption("Sin proyecto", selected == ProjectFilter.Unassigned, multiple = false, enabled = !busy) {
+                            onSelect(ProjectFilter.Unassigned)
+                        }
+                        NotebookDivider()
+                        projects.forEach { project ->
+                            val option = ProjectFilter.Only(project.id)
+                            CategoryOption(project.name, selected == option, multiple = false, enabled = !busy) {
+                                onSelect(option)
+                            }
+                            NotebookDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CategoryOption(
+    label: String,
+    selected: Boolean,
+    multiple: Boolean,
+    enabled: Boolean,
+    fill: Boolean = !multiple,
+    onClick: () -> Unit,
+) {
     val colors = notebookColors
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -77,7 +132,7 @@ internal fun CategoryOption(label: String, selected: Boolean, multiple: Boolean,
     } else {
         Modifier.selectable(selected, interactions, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
     }
-    val width = if (multiple) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth()
+    val width = if (fill) Modifier.fillMaxWidth() else Modifier.widthIn(max = 320.dp)
     Row(
         width.heightIn(min = 48.dp).clip(shape).background(when {
             pressed -> colors.press
@@ -101,7 +156,7 @@ internal fun CategoryOption(label: String, selected: Boolean, multiple: Boolean,
                 Box(Modifier.size(9.dp).clip(CircleShape).background(colors.brand))
             }
         }
-        NotebookText(label, Modifier.weight(1f, fill = !multiple), role = TextRole.Action)
+        NotebookText(label, Modifier.weight(1f, fill = fill), role = TextRole.Action)
     }
 }
 

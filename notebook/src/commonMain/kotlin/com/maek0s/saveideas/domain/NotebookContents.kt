@@ -5,24 +5,44 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class IdeaCategory(val id: String, val name: String)
 
+@Serializable
+data class IdeaProject(val id: String, val name: String)
+
 data class NotebookContents(
     val ideas: List<Idea> = emptyList(),
     val categories: List<IdeaCategory> = emptyList(),
+    val projects: List<IdeaProject> = emptyList(),
+    val settings: NotebookSettings = NotebookSettings(),
 )
 
-class InvalidCategoryName(message: String) : IllegalArgumentException(message)
+/** A user-provided name for a category or a project was rejected; the message is shown as is. */
+open class InvalidName(message: String) : IllegalArgumentException(message)
+
+class InvalidCategoryName(message: String) : InvalidName(message)
+
+class InvalidProjectName(message: String) : InvalidName(message)
 
 internal const val CATEGORY_NAME_LIMIT = 48
+internal const val PROJECT_NAME_LIMIT = 48
 
-internal fun categoryName(input: String, existing: List<IdeaCategory>): String {
+internal fun categoryName(input: String, existing: List<IdeaCategory>): String =
+    uniqueName(input, existing.map(IdeaCategory::name), CATEGORY_NAME_LIMIT, "la categoría", "una categoría", ::InvalidCategoryName)
+
+internal fun projectName(input: String, existing: List<IdeaProject>): String =
+    uniqueName(input, existing.map(IdeaProject::name), PROJECT_NAME_LIMIT, "el proyecto", "un proyecto", ::InvalidProjectName)
+
+private fun uniqueName(
+    input: String,
+    existing: List<String>,
+    limit: Int,
+    definite: String,
+    indefinite: String,
+    invalid: (String) -> InvalidName,
+): String {
     val name = input.trim().replace(Regex("\\s+"), " ")
-    if (name.isEmpty()) throw InvalidCategoryName("Escribe un nombre para la categoría.")
-    if (name.length > CATEGORY_NAME_LIMIT) {
-        throw InvalidCategoryName("Usa un máximo de $CATEGORY_NAME_LIMIT caracteres.")
-    }
+    if (name.isEmpty()) throw invalid("Escribe un nombre para $definite.")
+    if (name.length > limit) throw invalid("Usa un máximo de $limit caracteres.")
     val key = name.searchKey()
-    if (existing.any { it.name.searchKey() == key }) {
-        throw InvalidCategoryName("Ya existe una categoría con ese nombre.")
-    }
+    if (existing.any { it.searchKey() == key }) throw invalid("Ya existe $indefinite con ese nombre.")
     return name
 }

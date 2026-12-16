@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
-internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit }
+internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell }
 
 @Composable
 internal fun NotebookLogo() {
@@ -123,6 +123,22 @@ internal fun Mark(
                     },
                     color, style = stroke,
                 )
+                Glyph.Bell -> {
+                    drawPath(
+                        Path().apply {
+                            moveTo(5f, 17f)
+                            lineTo(19f, 17f)
+                            lineTo(17.5f, 14.5f)
+                            lineTo(17.5f, 10f)
+                            cubicTo(17.5f, 6.5f, 15f, 4f, 12f, 4f)
+                            cubicTo(9f, 4f, 6.5f, 6.5f, 6.5f, 10f)
+                            lineTo(6.5f, 14.5f)
+                            close()
+                        },
+                        color, style = stroke,
+                    )
+                    line(10f, 20.5f, 14f, 20.5f)
+                }
             }
         }
     }

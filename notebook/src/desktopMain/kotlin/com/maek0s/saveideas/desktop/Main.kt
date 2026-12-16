@@ -2,11 +2,16 @@ package com.maek0s.saveideas.desktop
 
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Notification
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.application.deliverReminders
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
 import com.maek0s.saveideas.ui.SaveIdeasApp
 import java.awt.Dimension
@@ -35,6 +40,16 @@ fun main() {
                 BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
             }
             application {
+                val tray = rememberTrayState()
+                if (icon != null) Tray(icon = icon, state = tray, tooltip = "SaveIdeas")
+                // Windows only gets reminders while SaveIdeas is open; they appear as system notifications.
+                LaunchedEffect(notebook) {
+                    deliverReminders(notebook) { idea ->
+                        tray.sendNotification(
+                            Notification(idea.title, idea.details.ifBlank { "Retoma esta idea." }, Notification.Type.Info),
+                        )
+                    }
+                }
                 Window(
                     onCloseRequest = ::exitApplication,
                     title = "SaveIdeas",

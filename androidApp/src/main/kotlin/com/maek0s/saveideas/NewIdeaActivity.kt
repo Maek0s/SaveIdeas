@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.maek0s.saveideas.reminder.requestReminderPermission
 import com.maek0s.saveideas.ui.NewIdeaApp
 
 class NewIdeaActivity : ComponentActivity() {
@@ -15,15 +16,23 @@ class NewIdeaActivity : ComponentActivity() {
         enableEdgeToEdge()
         val notebook = (application as SaveIdeasApplication).notebook
         val categoryId = intent.getStringExtra(CATEGORY_ID)
+        val projectId = intent.getStringExtra(PROJECT_ID)
         setContent {
-            NewIdeaApp(notebook, categoryId, onFinish = ::finish) { enabled, onBack -> BackHandler(enabled, onBack) }
+            NewIdeaApp(
+                notebook, categoryId, projectId, onFinish = ::finish,
+                handleBack = { enabled, onBack -> BackHandler(enabled, onBack) },
+                onReminderChosen = ::requestReminderPermission,
+            )
         }
     }
 
     companion object {
         private const val CATEGORY_ID = "com.maek0s.saveideas.categoryId"
+        private const val PROJECT_ID = "com.maek0s.saveideas.projectId"
 
-        fun intent(context: Context, categoryId: String?): Intent =
-            Intent(context, NewIdeaActivity::class.java).putExtra(CATEGORY_ID, categoryId)
+        fun intent(context: Context, categoryId: String?, projectId: String?): Intent =
+            Intent(context, NewIdeaActivity::class.java)
+                .putExtra(CATEGORY_ID, categoryId)
+                .putExtra(PROJECT_ID, projectId)
     }
 }

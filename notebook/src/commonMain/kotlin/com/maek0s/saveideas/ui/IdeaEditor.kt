@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -23,13 +24,19 @@ import androidx.compose.ui.window.DialogProperties
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.ReminderPreset
+import kotlinx.coroutines.launch
 
 private enum class Confirmation { Discard, Delete }
+
+private enum class Managing { Categories, Projects, NewProject }
 
 @Composable
 internal fun IdeaEditor(
     idea: Idea?,
     categories: List<IdeaCategory>,
+    projects: List<IdeaProject>,
     model: NotebookModel,
     state: NotebookState,
     onClose: () -> Unit,
@@ -37,14 +44,20 @@ internal fun IdeaEditor(
     onDelete: (() -> Unit)?,
     focusTitleOnOpen: Boolean = false,
     initialCategoryIds: List<String> = idea?.categoryIds.orEmpty(),
+    initialProjectId: String? = idea?.projectId,
+    defaultReminder: ReminderPreset = ReminderPreset.OneDay,
+    onReminderChosen: () -> Unit = {},
     overlay: Boolean = false,
     handleBack: NotebookBackHandler = { _, _ -> },
 ) {
     val (busy, error) = state
+    val scope = rememberCoroutineScope()
     var title by rememberSaveable { mutableStateOf(idea?.title.orEmpty()) }
     var details by rememberSaveable { mutableStateOf(idea?.details.orEmpty()) }
     var categoryIds by rememberSaveable { mutableStateOf(initialCategoryIds) }
-    var managingCategories by rememberSaveable { mutableStateOf(false) }
+    var projectId by rememberSaveable { mutableStateOf(initialProjectId) }
+    var remindAt by rememberSaveable { mutableStateOf(idea?.remindAt) }
+    var managing by rememberSaveable { mutableStateOf<Managing?>(null) }
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<Confirmation?>(null) }
@@ -54,14 +67,29 @@ internal fun IdeaEditor(
     val colors = notebookColors
     val availableIds = remember(categories) { categories.mapTo(mutableSetOf(), IdeaCategory::id) }
     val selectedIds = categoryIds.filter(availableIds::contains)
+    val projectIds = remember(projects) { projects.mapTo(mutableSetOf(), IdeaProject::id) }
+    val selectedProjectId = projectId?.takeIf(projectIds::contains)
 
-    if (managingCategories) {
-        CategoryManager(
-            categories, model, state,
-            onClose = { model.clearError(); managingCategories = false },
-            handleBack = handleBack, overlay = overlay,
-        )
-        return
+    when (managing) {
+        Managing.Categories -> {
+            CategoryManager(
+                categories, model, state,
+                onClose = { model.clearError(); managing = null },
+                handleBack = handleBack, overlay = overlay,
+            )
+            return
+        }
+        Managing.Projects, Managing.NewProject -> {
+            ProjectManager(
+                projects, model, state,
+                onClose = { model.clearError(); managing = null },
+                handleBack = handleBack, overlay = overlay,
+                startCreating = managing == Managing.NewProject,
+                onCreated = { projectId = it.id },
+            )
+            return
+        }
+        null -> Unit
     }
 
     val close = {
@@ -69,6 +97,7 @@ internal fun IdeaEditor(
             busy -> Unit
             confirm != null -> confirm = null
             title != idea?.title.orEmpty() || details != idea?.details.orEmpty() ||
+                selectedProjectId != initialProjectId?.takeIf(projectIds::contains) || remindAt != idea?.remindAt ||
                 selectedIds.toSet() != initialCategoryIds.filter(availableIds::contains).toSet() -> confirm = Confirmation.Discard
             else -> onClose()
         }
@@ -78,7 +107,7 @@ internal fun IdeaEditor(
             titleError = true
             titleFocus.requestFocus()
         } else {
-            onSave(IdeaDraft(title, details, selectedIds))
+            onSave(IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt))
         }
         Unit
     }
@@ -123,6 +152,51 @@ internal fun IdeaEditor(
                     readOnly = busy,
                     underlined = true,
                 )
+                ReminderSection(
+                    remindAt = remindAt,
+                    defaultPreset = defaultReminder,
+                    busy = busy,
+                    onChange = { chosen ->
+                        remindAt = chosen
+                        if (chosen != null) onReminderChosen()
+                    },
+                    onSetDefault = { preset -> scope.launch { model.setDefaultReminder(preset) } },
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NotebookText("Proyecto", role = TextRole.Action)
+                        Row {
+                            NotebookButton("Nuevo proyecto", {
+                                model.clearError()
+                                managing = Managing.NewProject
+                            }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Plus)
+                            if (projects.isNotEmpty()) {
+                                IconAction(Glyph.Folder, "Administrar proyectos", {
+                                    model.clearError()
+                                    managing = Managing.Projects
+                                }, enabled = !busy)
+                            }
+                        }
+                    }
+                    FlowRow(
+                        Modifier.selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        CategoryOption("Sin proyecto", selectedProjectId == null, multiple = false, enabled = !busy, fill = false) {
+                            projectId = null
+                        }
+                        for (project in projects) {
+                            CategoryOption(project.name, project.id == selectedProjectId, multiple = false, enabled = !busy, fill = false) {
+                                projectId = project.id
+                            }
+                        }
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(
                         Modifier.fillMaxWidth(),
@@ -132,7 +206,7 @@ internal fun IdeaEditor(
                         NotebookText("Categorías", role = TextRole.Action)
                         NotebookButton("Administrar categorías", {
                             model.clearError()
-                            managingCategories = true
+                            managing = Managing.Categories
                         }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
                     }
                     if (categories.isEmpty()) {

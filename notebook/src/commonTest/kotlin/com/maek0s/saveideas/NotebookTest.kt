@@ -1,8 +1,17 @@
 package com.maek0s.saveideas
 
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.application.IdeaRepository
+import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.InvalidCategoryName
+import com.maek0s.saveideas.domain.InvalidProjectName
+import com.maek0s.saveideas.domain.ProjectFilter
+import com.maek0s.saveideas.domain.ReminderPreset
+import com.maek0s.saveideas.application.deliverReminders
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import com.maek0s.saveideas.domain.filterIdeas
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
 import kotlin.test.Test
@@ -46,7 +55,7 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val file = directory / "notebook.json"
-        val original = """{"schema":3,"ideas":[]}"""
+        val original = """{"schema":4,"ideas":[]}"""
         disk.createDirectories(directory)
         disk.write(file) { writeUtf8(original) }
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk))
@@ -124,4 +133,82 @@ class NotebookTest {
             reopened.ideas,
         )
     }
+
+    @Test
+    fun storesIdeasInsideProjectsAndKeepsThemWhenTheProjectIsDeleted() = runTest {
+        val disk = FakeFileSystem()
+        val directory = "/notebook".toPath()
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 70L }
+        val app = notebook.createProject("  App   de recetas ")
+        val video = notebook.createProject("Vídeo")
+        assertEquals("App de recetas", app.name)
+        assertFailsWith<InvalidProjectName> { notebook.createProject("app de RECETAS") }
+        assertFailsWith<InvalidProjectName> { notebook.renameProject(video.id, "App de recetas") }
+        assertFailsWith<IllegalStateException> { notebook.save(IdeaDraft("Idea", "", projectId = "missing"), null) }
+
+        val inApp = notebook.save(IdeaDraft("Pantalla de inicio", "", projectId = app.id), null).single()
+        val loose = notebook.save(IdeaDraft("Suelta", ""), null).last()
+        val moved = notebook.save(IdeaDraft("Suelta", "", projectId = video.id), loose.id).last()
+        val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk)).load()
+        assertEquals(listOf(app, video), reopened.projects)
+        assertEquals(listOf(inApp), filterIdeas(reopened.ideas, "", false, project = ProjectFilter.Only(app.id)))
+        assertEquals(listOf(moved), filterIdeas(reopened.ideas, "", false, project = ProjectFilter.Only(video.id)))
+        assertTrue(filterIdeas(reopened.ideas, "", false, project = ProjectFilter.Unassigned).isEmpty())
+
+        notebook.renameProject(app.id, "Recetario")
+        notebook.deleteProject(video.id)
+        val after = IdeaNotebook(JsonIdeaRepository(directory, disk)).load()
+        assertEquals(listOf(app.copy(name = "Recetario")), after.projects)
+        assertEquals(2, after.ideas.size)
+        assertEquals(listOf(moved.copy(projectId = null)), filterIdeas(after.ideas, "", false, project = ProjectFilter.Unassigned))
+    }
+
+    @Test
+    fun keepsRemindersAndTheDefaultDelayAndDoesNotRestoreADeliveredOne() = runTest {
+        val disk = FakeFileSystem()
+        val directory = "/notebook".toPath()
+        var clock = 1_000L
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
+        assertEquals(ReminderPreset.OneDay, notebook.load().settings.defaultReminder)
+        val at = ReminderPreset.OneHour.from(clock)
+        val idea = notebook.save(IdeaDraft("Llamar al estudio", "", remindAt = at), null).single()
+        notebook.setDefaultReminder(ReminderPreset.ThreeHours)
+
+        val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }.load()
+        assertEquals(at, reopened.ideas.single().remindAt)
+        assertEquals(ReminderPreset.ThreeHours, reopened.settings.defaultReminder)
+
+        // Still pending after its time (e.g. the app was closed): editing keeps it.
+        clock = at + 10
+        assertEquals(at, notebook.save(IdeaDraft("Llamar al estudio", "Mañana", remindAt = at), idea.id).single().remindAt)
+        // Once delivered, an editor that was open with the old time must not bring it back.
+        notebook.completeReminders(listOf(idea.id))
+        assertEquals(null, notebook.save(IdeaDraft("Llamar al estudio", "", remindAt = at), idea.id).single().remindAt)
+    }
+
+    @Test
+    fun deliversEachReminderOnceWhenItIsDue() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository()) { currentTime }
+        notebook.save(IdeaDraft("Primera", "", remindAt = 5_000), null)
+        notebook.save(IdeaDraft("Segunda", "", remindAt = 90_000), null)
+        notebook.save(IdeaDraft("Sin aviso", ""), null)
+        val delivered = mutableListOf<String>()
+        val loop = launch { deliverReminders(notebook, now = { currentTime }) { delivered += it.title } }
+
+        advanceTimeBy(4_000)
+        assertTrue(delivered.isEmpty())
+        advanceTimeBy(2_000)
+        assertEquals(listOf("Primera"), delivered)
+        advanceTimeBy(100_000)
+        assertEquals(listOf("Primera", "Segunda"), delivered)
+        assertTrue(notebook.load().ideas.all { it.remindAt == null })
+        loop.cancel()
+    }
+}
+
+/** Repository without I/O dispatching, so virtual time in runTest controls everything. */
+private class MemoryRepository : IdeaRepository {
+    private var stored = NotebookContents()
+    override suspend fun load() = stored
+    override suspend fun replace(contents: NotebookContents) { stored = contents }
 }

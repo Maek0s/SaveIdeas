@@ -24,16 +24,17 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 @Composable
-internal fun EmptyNotebook(searching: Boolean, favorites: Boolean, categoryFiltered: Boolean) {
+internal fun EmptyNotebook(searching: Boolean, favorites: Boolean, categoryFiltered: Boolean, projectFiltered: Boolean = false) {
     val title = when {
         searching -> "No hay coincidencias"
-        categoryFiltered -> "No hay ideas en esta vista"
+        categoryFiltered || projectFiltered -> "No hay ideas en esta vista"
         favorites -> "Aún no tienes favoritas"
         else -> "Todavía no hay ideas"
     }
     val hint = when {
         searching -> "Prueba con otro término."
         categoryFiltered -> "Cambia el filtro o asigna esta categoría a una idea."
+        projectFiltered -> "Pulsa Nueva idea para añadir la primera aquí."
         favorites -> "Marca con una estrella las ideas que quieras tener a mano."
         else -> "Pulsa Nueva idea para empezar."
     }
@@ -44,7 +45,14 @@ internal fun EmptyNotebook(searching: Boolean, favorites: Boolean, categoryFilte
 }
 
 @Composable
-internal fun IdeaRow(idea: Idea, categories: List<String>, enabled: Boolean, onOpen: () -> Unit, onFavorite: () -> Unit) {
+internal fun IdeaRow(
+    idea: Idea,
+    categories: List<String>,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    onFavorite: () -> Unit,
+    project: String? = null,
+) {
     val colors = notebookColors
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -73,6 +81,18 @@ internal fun IdeaRow(idea: Idea, categories: List<String>, enabled: Boolean, onO
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NotebookText(date, role = TextRole.Caption, color = colors.secondary)
+                idea.remindAt?.let { remindAt ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Mark(Glyph.Bell, colors.brandText, Modifier.size(13.dp))
+                        NotebookText(reminderMoment(remindAt), role = TextRole.Caption, color = colors.brandText, maxLines = 1)
+                    }
+                }
+                if (project != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Mark(Glyph.Folder, colors.secondary, Modifier.size(13.dp))
+                        NotebookText(project, role = TextRole.Caption, color = colors.secondary, maxLines = 1)
+                    }
+                }
                 if (categories.isNotEmpty()) {
                     NotebookText(categories.joinToString(" · "), role = TextRole.Caption, color = colors.brandText, maxLines = 1)
                 }

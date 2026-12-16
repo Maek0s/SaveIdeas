@@ -15,15 +15,42 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.ProjectFilter
+import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.filterIdeas
 import kotlinx.coroutines.launch
 
 private const val NEW_IDEA = ""
 
+// Saveable form of ProjectFilter: null = all ideas, NO_PROJECT = ideas without a project, else a project id.
+private const val NO_PROJECT = ""
+
+private fun projectFilterOf(key: String?): ProjectFilter = when (key) {
+    null -> ProjectFilter.All
+    NO_PROJECT -> ProjectFilter.Unassigned
+    else -> ProjectFilter.Only(key)
+}
+
+private fun ProjectFilter.key(): String? = when (this) {
+    ProjectFilter.All -> null
+    ProjectFilter.Unassigned -> NO_PROJECT
+    is ProjectFilter.Only -> projectId
+}
+
+/**
+ * Main notebook screen.
+ *
+ * [openNewIdea] receives the active category and project so a new idea starts inside the current view.
+ * [openIdeaId] opens that idea in the editor (e.g. from a reminder notification); [onIdeaOpened] is then called
+ * so the caller can forget it.
+ */
 @Composable
 fun SaveIdeasApp(
     notebook: IdeaNotebook,
-    openNewIdea: ((String?) -> Unit)? = null,
+    openNewIdea: ((categoryId: String?, projectId: String?) -> Unit)? = null,
+    onReminderChosen: () -> Unit = {},
+    openIdeaId: String? = null,
+    onIdeaOpened: () -> Unit = {},
     handleBack: NotebookBackHandler = { _, _ -> },
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
@@ -35,19 +62,46 @@ fun SaveIdeasApp(
     var query by rememberSaveable { mutableStateOf("") }
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
     var manageCategories by rememberSaveable { mutableStateOf(false) }
+    var showProjects by rememberSaveable { mutableStateOf(false) }
+    var manageProjects by rememberSaveable { mutableStateOf(false) }
     val ideas = contents?.ideas.orEmpty()
     val categories = contents?.categories.orEmpty()
+    val projects = contents?.projects.orEmpty()
     val categoryIndex = remember(categories) { categories.associate { it.id to it.name } }
+    val projectIndex = remember(projects) { projects.associate { it.id to it.name } }
     val activeCategoryId = categoryFilter?.takeIf(categoryIndex::containsKey)
-    val filtered = remember(ideas, query, favorites, activeCategoryId) { filterIdeas(ideas, query, favorites, activeCategoryId) }
+    // A project that was deleted elsewhere falls back to "all ideas".
+    val activeProject = projectFilterOf(projectKey).let {
+        if (it is ProjectFilter.Only && it.projectId !in projectIndex) ProjectFilter.All else it
+    }
+    val activeProjectId = (activeProject as? ProjectFilter.Only)?.projectId
+    val filtered = remember(ideas, query, favorites, activeCategoryId, activeProject) {
+        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject)
+    }
     val activeCategory = categoryIndex[activeCategoryId]
     val selected = ideas.find { it.id == editorId }
+    val heading = when (activeProject) {
+        ProjectFilter.All -> if (favorites) "Favoritas" else "Ideas"
+        ProjectFilter.Unassigned -> "Sin proyecto"
+        is ProjectFilter.Only -> projectIndex[activeProject.projectId].orEmpty()
+    }
 
     LaunchedEffect(model) { model.load() }
-    LaunchedEffect(contents, activeCategoryId) {
+    LaunchedEffect(openIdeaId, contents != null) {
+        if (openIdeaId != null && contents != null) {
+            if (ideas.any { it.id == openIdeaId } && editorId == null) {
+                showCategories = false; manageCategories = false; showProjects = false; manageProjects = false
+                editorId = openIdeaId
+            }
+            onIdeaOpened()
+        }
+    }
+    LaunchedEffect(contents, activeCategoryId, activeProject) {
         if (contents != null && activeCategoryId == null) categoryFilter = null
+        if (contents != null && activeProject == ProjectFilter.All) projectKey = null
     }
 
     NotebookTheme {
@@ -56,6 +110,7 @@ fun SaveIdeasApp(
                 IdeaEditor(
                     idea = selected,
                     categories = categories,
+                    projects = projects,
                     model = model,
                     state = state,
                     onClose = { model.clearError(); editorId = null },
@@ -66,6 +121,9 @@ fun SaveIdeasApp(
                         { scope.launch { if (model.delete(idea.id)) editorId = null }; Unit }
                     },
                     initialCategoryIds = selected?.categoryIds ?: listOfNotNull(activeCategoryId),
+                    initialProjectId = if (selected != null) selected.projectId else activeProjectId,
+                    defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
+                    onReminderChosen = onReminderChosen,
                     handleBack = handleBack,
                 )
             }
@@ -86,10 +144,27 @@ fun SaveIdeasApp(
                     onClose = close,
                 )
             }
+            manageProjects -> {
+                ProjectManager(
+                    projects, model, state,
+                    onClose = { model.clearError(); manageProjects = false },
+                    handleBack = handleBack,
+                )
+            }
+            showProjects -> {
+                val close = { model.clearError(); showProjects = false }
+                handleBack(true) { if (!state.busy) close() }
+                ProjectFilterScreen(
+                    projects, activeProject, state.busy,
+                    onManage = { model.clearError(); manageProjects = true },
+                    onSelect = { projectKey = it.key(); close() },
+                    onClose = close,
+                )
+            }
             else -> NotebookScreen(title = "SaveIdeas", showLogo = true, action = {
                 NotebookButton("Nueva idea", {
                     model.clearError()
-                    if (openNewIdea == null) editorId = NEW_IDEA else openNewIdea(activeCategoryId)
+                    if (openNewIdea == null) editorId = NEW_IDEA else openNewIdea(activeCategoryId, activeProjectId)
                 }, enabled = contents != null && !state.busy, icon = Glyph.Plus)
             }) {
                 Box(
@@ -127,12 +202,20 @@ fun SaveIdeasApp(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 NotebookText(
-                                    if (favorites) "Favoritas" else "Ideas",
-                                    Modifier.weight(1f, fill = false).semantics { heading() }, role = TextRole.Section,
+                                    heading,
+                                    Modifier.weight(1f, fill = false).semantics { heading() }, role = TextRole.Section, maxLines = 1,
                                 )
                                 if (contents != null) {
                                     NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
                                 }
+                                if (activeProject != ProjectFilter.All) {
+                                    IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
+                                }
+                                Spacer(Modifier.weight(1f))
+                                NotebookButton("Proyectos", {
+                                    model.clearError()
+                                    showProjects = true
+                                }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
                             }
                             if (activeCategory != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +245,7 @@ fun SaveIdeasApp(
                             }
                         } else if (contents != null && filtered.isEmpty()) {
                             item(key = "empty") {
-                                EmptyNotebook(query.isNotBlank(), favorites, activeCategory != null)
+                                EmptyNotebook(query.isNotBlank(), favorites, activeCategory != null, activeProject != ProjectFilter.All)
                             }
                         }
                         items(filtered, key = Idea::id) { idea ->
@@ -170,6 +253,7 @@ fun SaveIdeasApp(
                                 idea, idea.categoryIds.mapNotNull(categoryIndex::get), !state.busy,
                                 onOpen = { model.clearError(); editorId = idea.id },
                                 onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
+                                project = if (activeProject == ProjectFilter.All) idea.projectId?.let(projectIndex::get) else null,
                             )
                         }
                     }

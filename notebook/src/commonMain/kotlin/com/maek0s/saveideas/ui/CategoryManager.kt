@@ -22,9 +22,32 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.maek0s.saveideas.domain.CATEGORY_NAME_LIMIT
 import com.maek0s.saveideas.domain.IdeaCategory
+import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.PROJECT_NAME_LIMIT
 import kotlinx.coroutines.launch
 
-private enum class CategoryAction { Create, Rename, Delete }
+private enum class NameAction { Create, Rename, Delete }
+
+internal data class NamedEntry(val id: String, val name: String)
+
+/** Texts and operations that make a [NameManager] manage categories or projects. */
+private class NameManagerSpec(
+    val manageTitle: String,
+    val createTitle: String,
+    val renameTitle: String,
+    val deleteTitle: String,
+    val empty: String,
+    val fieldLabel: String,
+    val placeholder: String,
+    val saveLabel: String,
+    val deleteLabel: String,
+    val deleteNotice: String,
+    val noun: String,
+    val limit: Int,
+    val create: suspend (String) -> Boolean,
+    val rename: suspend (String, String) -> Boolean,
+    val delete: suspend (String) -> Boolean,
+)
 
 @Composable
 internal fun CategoryManager(
@@ -35,17 +58,89 @@ internal fun CategoryManager(
     handleBack: NotebookBackHandler,
     overlay: Boolean = false,
 ) {
+    val spec = remember(model) {
+        NameManagerSpec(
+            manageTitle = "Administrar categorías",
+            createTitle = "Crear categoría",
+            renameTitle = "Editar categoría",
+            deleteTitle = "¿Eliminar esta categoría?",
+            empty = "Aún no hay categorías.",
+            fieldLabel = "Nombre de la categoría",
+            placeholder = "Ej. Diseño",
+            saveLabel = "Guardar categoría",
+            deleteLabel = "Eliminar categoría",
+            deleteNotice = "Se quitará esta categoría de las ideas asociadas.",
+            noun = "categoría",
+            limit = CATEGORY_NAME_LIMIT,
+            create = { model.createCategory(it) != null },
+            rename = model::renameCategory,
+            delete = model::deleteCategory,
+        )
+    }
+    NameManager(spec, categories.map { NamedEntry(it.id, it.name) }, state, model, onClose, handleBack, overlay)
+}
+
+@Composable
+internal fun ProjectManager(
+    projects: List<IdeaProject>,
+    model: NotebookModel,
+    state: NotebookState,
+    onClose: () -> Unit,
+    handleBack: NotebookBackHandler,
+    overlay: Boolean = false,
+    startCreating: Boolean = false,
+    onCreated: (IdeaProject) -> Unit = {},
+) {
+    val created by rememberUpdatedState(onCreated)
+    val spec = remember(model) {
+        NameManagerSpec(
+            manageTitle = "Administrar proyectos",
+            createTitle = "Crear proyecto",
+            renameTitle = "Editar proyecto",
+            deleteTitle = "¿Eliminar este proyecto?",
+            empty = "Aún no hay proyectos.",
+            fieldLabel = "Nombre del proyecto",
+            placeholder = "Ej. App de recetas",
+            saveLabel = "Guardar proyecto",
+            deleteLabel = "Eliminar proyecto",
+            deleteNotice = "Sus ideas no se borran: quedarán sin proyecto.",
+            noun = "proyecto",
+            limit = PROJECT_NAME_LIMIT,
+            create = { name -> model.createProject(name)?.also { created(it) } != null },
+            rename = model::renameProject,
+            delete = model::deleteProject,
+        )
+    }
+    NameManager(
+        spec, projects.map { NamedEntry(it.id, it.name) }, state, model, onClose, handleBack, overlay,
+        initialAction = if (startCreating) NameAction.Create else null,
+        closeAfterCreate = startCreating,
+    )
+}
+
+@Composable
+private fun NameManager(
+    spec: NameManagerSpec,
+    entries: List<NamedEntry>,
+    state: NotebookState,
+    model: NotebookModel,
+    onClose: () -> Unit,
+    handleBack: NotebookBackHandler,
+    overlay: Boolean,
+    initialAction: NameAction? = null,
+    closeAfterCreate: Boolean = false,
+) {
     val colors = notebookColors
     val scope = rememberCoroutineScope()
-    var action by rememberSaveable { mutableStateOf<CategoryAction?>(null) }
+    var action by rememberSaveable { mutableStateOf(initialAction) }
     var targetId by rememberSaveable { mutableStateOf<String?>(null) }
     var draftName by rememberSaveable { mutableStateOf("") }
-    val target = categories.find { it.id == targetId }
+    val target = entries.find { it.id == targetId }
     val title = when (action) {
-        CategoryAction.Create -> "Crear categoría"
-        CategoryAction.Rename -> "Editar categoría"
-        CategoryAction.Delete -> "¿Eliminar esta categoría?"
-        null -> "Administrar categorías"
+        NameAction.Create -> spec.createTitle
+        NameAction.Rename -> spec.renameTitle
+        NameAction.Delete -> spec.deleteTitle
+        null -> spec.manageTitle
     }
 
     fun resetAction() {
@@ -55,41 +150,47 @@ internal fun CategoryManager(
         draftName = ""
     }
 
+    // Opened straight into "create" (e.g. from the editor): leaving the form closes the manager.
     val goBack = {
         if (!state.busy) {
-            if (action == null) onClose() else resetAction()
+            if (action == null || (closeAfterCreate && action == NameAction.Create)) {
+                model.clearError()
+                onClose()
+            } else {
+                resetAction()
+            }
         }
     }
     val body: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (action) {
                 null -> {
-                    NotebookButton("Crear categoría", {
+                    NotebookButton(spec.createTitle, {
                         resetAction()
-                        action = CategoryAction.Create
+                        action = NameAction.Create
                     }, enabled = !state.busy, icon = Glyph.Plus)
-                    if (categories.isEmpty()) {
-                        NotebookText("Aún no hay categorías.", color = colors.secondary)
+                    if (entries.isEmpty()) {
+                        NotebookText(spec.empty, color = colors.secondary)
                     } else {
                         Column {
                             NotebookDivider()
-                            for (category in categories) {
+                            for (entry in entries) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    NotebookText(category.name, Modifier.weight(1f))
-                                    IconAction(Glyph.Edit, "Editar categoría: ${category.name}", {
+                                    NotebookText(entry.name, Modifier.weight(1f))
+                                    IconAction(Glyph.Edit, "Editar ${spec.noun}: ${entry.name}", {
                                         model.clearError()
-                                        targetId = category.id
-                                        draftName = category.name
-                                        action = CategoryAction.Rename
+                                        targetId = entry.id
+                                        draftName = entry.name
+                                        action = NameAction.Rename
                                     }, enabled = !state.busy)
-                                    IconAction(Glyph.Trash, "Eliminar categoría: ${category.name}", {
+                                    IconAction(Glyph.Trash, "Eliminar ${spec.noun}: ${entry.name}", {
                                         model.clearError()
-                                        targetId = category.id
-                                        action = CategoryAction.Delete
+                                        targetId = entry.id
+                                        action = NameAction.Delete
                                     }, enabled = !state.busy)
                                 }
                                 NotebookDivider()
@@ -97,50 +198,55 @@ internal fun CategoryManager(
                         }
                     }
                 }
-                CategoryAction.Create, CategoryAction.Rename -> {
+                NameAction.Create, NameAction.Rename -> {
                     val focus = remember { FocusRequester() }
                     NotebookField(
                         value = draftName,
                         onValueChange = { name ->
-                            if (name.length <= CATEGORY_NAME_LIMIT) {
+                            if (name.length <= spec.limit) {
                                 draftName = name
                                 model.clearError()
                             }
                         },
-                        label = "Nombre de la categoría",
-                        placeholder = "Ej. Proyectos",
+                        label = spec.fieldLabel,
+                        placeholder = spec.placeholder,
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         issue = state.error,
                         readOnly = state.busy,
                     )
                     LaunchedEffect(Unit) { focus.requestFocus() }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NotebookButton("Guardar categoría", {
+                        NotebookButton(spec.saveLabel, {
                             scope.launch {
-                                val saved = if (action == CategoryAction.Create) {
-                                    model.createCategory(draftName) != null
+                                val creating = action == NameAction.Create
+                                val saved = if (creating) {
+                                    spec.create(draftName)
                                 } else {
-                                    target?.let { model.renameCategory(it.id, draftName) } == true
+                                    target?.let { spec.rename(it.id, draftName) } == true
                                 }
-                                if (saved) resetAction()
+                                when {
+                                    !saved -> Unit
+                                    creating && closeAfterCreate -> onClose()
+                                    else -> resetAction()
+                                }
                             }
-                        }, enabled = !state.busy && (action == CategoryAction.Create || target != null))
+                        }, enabled = !state.busy && (action == NameAction.Create || target != null))
                         NotebookButton("Cancelar", goBack, enabled = !state.busy, style = ActionStyle.Secondary)
                     }
                 }
-                CategoryAction.Delete -> {
+                NameAction.Delete -> {
                     if (target != null) {
                         NotebookText(target.name, role = TextRole.Card)
                     }
-                    NotebookText("Se quitará esta categoría de las ideas asociadas.", color = colors.secondary)
+                    NotebookText(spec.deleteNotice, color = colors.secondary)
                     state.error?.let {
                         NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.danger)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NotebookButton("Cancelar", goBack, enabled = !state.busy, style = ActionStyle.Secondary)
-                        NotebookButton("Eliminar categoría", {
+                        NotebookButton(spec.deleteLabel, {
                             if (target != null) {
-                                scope.launch { if (model.deleteCategory(target.id)) resetAction() }
+                                scope.launch { if (spec.delete(target.id)) resetAction() }
                             }
                         }, enabled = !state.busy && target != null, style = ActionStyle.Destructive, icon = Glyph.Trash)
                     }

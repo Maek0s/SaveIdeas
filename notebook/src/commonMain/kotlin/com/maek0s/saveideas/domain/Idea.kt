@@ -12,6 +12,9 @@ data class Idea(
     val createdAt: Long,
     val updatedAt: Long,
     val categoryIds: List<String> = emptyList(),
+    val projectId: String? = null,
+    /** Epoch millis when the user wants to be reminded of this idea; null when there is no reminder. */
+    val remindAt: Long? = null,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )
@@ -20,7 +23,16 @@ data class IdeaDraft(
     val title: String,
     val details: String,
     val categoryIds: List<String> = emptyList(),
+    val projectId: String? = null,
+    val remindAt: Long? = null,
 )
+
+/** Project filter for the notebook: every idea, only ideas without a project, or one project. */
+sealed interface ProjectFilter {
+    data object All : ProjectFilter
+    data object Unassigned : ProjectFilter
+    data class Only(val projectId: String) : ProjectFilter
+}
 
 private val accentGroups = mapOf(
     'a' to "áàâäãå",
@@ -39,11 +51,19 @@ fun filterIdeas(
     query: String,
     favoritesOnly: Boolean,
     categoryId: String? = null,
+    project: ProjectFilter = ProjectFilter.All,
 ): List<Idea> {
     val terms = query.searchKey().split(Regex("\\s+")).filter(String::isNotEmpty)
     return ideas.asSequence()
         .filter { !favoritesOnly || it.favorite }
         .filter { categoryId == null || categoryId in it.categoryIds }
+        .filter { idea ->
+            when (project) {
+                ProjectFilter.All -> true
+                ProjectFilter.Unassigned -> idea.projectId == null
+                is ProjectFilter.Only -> idea.projectId == project.projectId
+            }
+        }
         .filter { idea ->
             if (terms.isEmpty()) return@filter true
             val searchable = "${idea.title} ${idea.details}".searchKey()
