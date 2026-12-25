@@ -47,7 +47,7 @@ internal fun merge(
             else -> {
                 val text = mergeIdeaText(before, here, there)
                 if (text.copy) copies += here.asCopy(newId(), now)
-                mergeIdeaData(before, here, there).copy(title = text.title, details = text.details)
+                mergeIdeaData(before, here, there, now).copy(title = text.title, details = text.details)
             }
         }
         return if (merged == here) stored?.withCurrentReferences() else merged
@@ -103,8 +103,14 @@ private fun Idea.isEditOf(base: Idea) = copy(remindAt = null) != base.copy(remin
 /** When both sides changed a value, the one that reached the server first stays. */
 internal fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == base) local else remote
 
+/** A reminder that fired there is not a change of the user, so it does not replace one that was moved here. */
+private fun mergeReminder(base: Long?, local: Long?, remote: Long?, now: Long): Long? {
+    val firedThere = remote == null && base != null && base <= now
+    return if (firedThere && local != base) local else mergeValue(base, local, remote)
+}
+
 /** Everything but the text. */
-private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea): Idea {
+private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Idea {
     // Without a common version, whatever either side has set counts as a change.
     val before = base ?: Idea(remote.id, "", "", favorite = false, createdAt = 0, updatedAt = 0)
     fun <T> merged(value: (Idea) -> T): T = mergeValue(value(before), value(local), value(remote))
@@ -122,7 +128,7 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea): Idea {
         updatedAt = maxOf(local.updatedAt, remote.updatedAt),
         categoryIds = merged(Idea::categoryIds),
         projectId = merged(Idea::projectId),
-        remindAt = merged(Idea::remindAt),
+        remindAt = mergeReminder(before.remindAt, local.remindAt, remote.remindAt, now),
         submission = submission,
         unconfirmedSendAt = unconfirmedSendAt,
         completion = completion,

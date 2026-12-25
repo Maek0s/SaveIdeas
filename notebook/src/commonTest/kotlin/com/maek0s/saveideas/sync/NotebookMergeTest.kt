@@ -289,6 +289,38 @@ class NotebookMergeTest {
         assertEquals("a", Sync(base).merge(renamed, joined).ideas.single().projectId)
     }
 
+    // Reminders; the test merges at NOW
+
+    @Test
+    fun aReminderMovedHereStaysWhenTheEarlierOneFiredThere() {
+        val base = original.copy(remindAt = NOW)
+        val moved = original.copy(remindAt = NOW + 90, updatedAt = 40)
+        val sync = Sync(contents(base))
+        val merged = sync.merge(contents(moved), contents(original))
+        assertEquals(NOW + 90, merged.ideas.single().remindAt)
+        assertEquals(merged, merge(merged, sync.base, sync.received, NOW + 1) { error("Copy") })
+        assertEquals(merged, merge(merged, sync.newBase, sync.received, NOW + 1) { error("Copy") })
+        assertEquals(listOf(ideaKey), pendingChanges(merged, sync.newBase).map(SyncItem::key))
+    }
+
+    @Test
+    fun aReminderThatFiredThereDoesNotFireHere() {
+        val sync = Sync(contents(original.copy(remindAt = 90)))
+        val merged = sync.merge(contents(original.copy(remindAt = 90)), contents(original))
+        assertNull(merged.ideas.single().remindAt)
+        assertTrue(pendingChanges(merged, sync.newBase).isEmpty())
+    }
+
+    @Test
+    fun aFutureReminderRemovedThereIsAChange() {
+        val sync = Sync(contents(original.copy(remindAt = NOW + 1)))
+        val moved = original.copy(remindAt = NOW + 90, updatedAt = 40)
+        val merged = sync.merge(contents(moved), contents(original.copy(updatedAt = 30)))
+        assertNull(merged.ideas.single().remindAt)
+        // Also when its time has come before repeating the merge.
+        assertEquals(merged, merge(merged, sync.base, sync.received, NOW + 1) { error("Copy") })
+    }
+
     // Repeating and what is left to send
 
     @Test

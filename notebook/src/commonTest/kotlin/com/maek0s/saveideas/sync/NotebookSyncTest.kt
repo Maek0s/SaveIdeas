@@ -19,6 +19,7 @@ import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.asDraft
+import com.maek0s.saveideas.domain.dueReminders
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -225,6 +226,44 @@ class NotebookSyncTest {
 
         settle(computer, phone)
         assertEquals(setOf("Móvil otra vez", "PC (copia)"), phone.titles().toSet())
+    }
+
+    /** The alarm of the device goes off. */
+    private suspend fun Device.fireReminders(now: Long): List<String> =
+        dueReminders(ideas(), now).map(Idea::id).also { if (it.isNotEmpty()) notebook.completeReminders(it) }
+
+    @Test
+    fun aReminderMovedOfflineSurvivesTheEarlierOneFiringElsewhere() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        val (first, moved) = 10 * MINUTE to 90 * MINUTE
+        phone.edit(id) { it.copy(remindAt = first) }
+        settle(phone, computer)
+        computer.connection.before = { error("offline") }
+        computer.edit(id) { it.copy(remindAt = moved) }
+        advanceTimeBy(first)
+        assertEquals(listOf(id), phone.fireReminders(currentTime))
+        phone.syncNow()
+
+        computer.connection.before = {}
+        settle(computer, phone)
+        assertEquals(listOf<Long?>(moved, moved), listOf(phone, computer).map { it.ideas().single().remindAt })
+    }
+
+    @Test
+    fun aReminderThatFiredElsewhereDoesNotFireAgain() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(remindAt = 10 * MINUTE) }
+        settle(phone, computer)
+        advanceTimeBy(10 * MINUTE)
+        assertEquals(listOf(id), phone.fireReminders(currentTime))
+        phone.syncNow()
+        settle(computer, phone)
+        for (device in listOf(phone, computer)) {
+            assertNull(device.ideas().single().remindAt)
+            assertTrue(device.fireReminders(currentTime).isEmpty())
+        }
     }
 
     // Lost answers, crashes and edits meanwhile
