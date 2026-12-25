@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.application.sync.NotebookSync
+import com.maek0s.saveideas.application.sync.SyncStatus
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ProjectFilter
 import com.maek0s.saveideas.domain.ReminderPreset
@@ -43,7 +45,7 @@ private fun ProjectFilter.key(): String? = when (this) {
  *
  * [openNewIdea] receives the active category and project so a new idea starts inside the current view.
  * [openIdeaId] opens that idea in the editor (e.g. from a reminder notification); [onIdeaOpened] is then called
- * so the caller can forget it.
+ * so the caller can forget it. [sync] is null in the builds that do not synchronize.
  */
 @Composable
 fun SaveIdeasApp(
@@ -55,7 +57,9 @@ fun SaveIdeasApp(
     handleBack: NotebookBackHandler = { _, _ -> },
     development: IdeaDevelopment? = null,
     openConversation: (String) -> Unit = {},
+    sync: NotebookSync? = null,
 ) {
+    val access = rememberSyncAccess(sync)
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
     val contents by notebook.contents.collectAsState()
@@ -75,6 +79,7 @@ fun SaveIdeasApp(
     var manageProjects by rememberSaveable { mutableStateOf(false) }
     var showConnection by rememberSaveable { mutableStateOf(false) }
     val keyRejected = development?.proposals?.keyRejected?.collectAsState()?.value == true
+    val sessionExpired = sync?.status?.collectAsState()?.value == SyncStatus.Expired
     val ideas = contents?.ideas.orEmpty()
     var opened by rememberOpenedIdea(ideas)
     val categories = contents?.categories.orEmpty()
@@ -159,11 +164,12 @@ fun SaveIdeasApp(
                     handleBack = handleBack,
                     development = development,
                     openConversation = openConversation,
+                    sync = access,
                 )
             }
-            showConnection && development != null -> {
+            showConnection && (development != null || access != null) -> {
                 ConnectionScreen(
-                    development.settings, development.proposals,
+                    development?.settings, development?.proposals, access,
                     onClose = { showConnection = false },
                     handleBack = handleBack,
                 )
@@ -210,6 +216,7 @@ fun SaveIdeasApp(
                 }, enabled = contents != null && !state.busy, icon = Glyph.Plus)
             }) {
                 handleBack(completed) { completed = false }
+                val openConnection = { model.clearError(); showConnection = true }
                 Box(
                     Modifier.fillMaxWidth().weight(1f).imePadding(),
                     contentAlignment = Alignment.TopCenter,
@@ -220,25 +227,14 @@ fun SaveIdeasApp(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
                     ) {
                         item(key = "tools") {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.weight(1f)) {
-                                    NotebookField(
-                                        value = query,
-                                        onValueChange = { query = it },
-                                        label = "Buscar ideas",
-                                        placeholder = "Buscar ideas",
-                                        modifier = Modifier.fillMaxWidth(),
-                                        visibleLabel = false,
-                                        leading = Glyph.Search,
-                                        onClear = if (query.isEmpty()) null else { { query = "" } },
-                                    )
-                                }
-                                IconAction(Glyph.Star, "Solo favoritas", { favorites = !favorites }, checked = favorites)
-                                NotebookButton("Categorías", {
-                                    model.clearError()
-                                    showCategories = true
-                                }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet)
-                            }
+                            ListTools(
+                                query, onQuery = { query = it },
+                                favorites, onFavorites = { favorites = !favorites },
+                                categoriesEnabled = contents != null && !state.busy,
+                                onCategories = { model.clearError(); showCategories = true },
+                                connectionEnabled = !state.busy,
+                                onConnection = if (access == null) null else openConnection,
+                            )
                             // Wraps instead of squeezing the heading, which would break its words with large text.
                             FlowRow(
                                 Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
@@ -286,10 +282,14 @@ fun SaveIdeasApp(
                         if (keyRejected) {
                             item(key = "rejectedKey") {
                                 ListIssue("GitHub no reconoce la clave. Revísala en Conexión.") {
-                                    NotebookButton("Conexión", {
-                                        model.clearError()
-                                        showConnection = true
-                                    }, enabled = !state.busy, style = ActionStyle.Secondary)
+                                    NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
+                                }
+                            }
+                        }
+                        if (sessionExpired) {
+                            item(key = "expiredSession") {
+                                ListIssue("Vuelve a entrar con Google.") {
+                                    NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
                                 }
                             }
                         }
@@ -327,6 +327,62 @@ fun SaveIdeasApp(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The search and the filters, and with [onConnection] also the way to the connection screen. */
+@Composable
+private fun ListTools(
+    query: String,
+    onQuery: (String) -> Unit,
+    favorites: Boolean,
+    onFavorites: () -> Unit,
+    categoriesEnabled: Boolean,
+    onCategories: () -> Unit,
+    connectionEnabled: Boolean,
+    onConnection: (() -> Unit)?,
+) {
+    val searchAndFavorites: @Composable RowScope.() -> Unit = {
+        Box(Modifier.weight(1f)) {
+            NotebookField(
+                value = query,
+                onValueChange = onQuery,
+                label = "Buscar ideas",
+                placeholder = "Buscar ideas",
+                modifier = Modifier.fillMaxWidth(),
+                visibleLabel = false,
+                leading = Glyph.Search,
+                onClear = if (query.isEmpty()) null else { { onQuery("") } },
+            )
+        }
+        IconAction(Glyph.Star, "Solo favoritas", onFavorites, checked = favorites)
+    }
+    val categories = @Composable {
+        NotebookButton("Categorías", onCategories, enabled = categoriesEnabled, style = ActionStyle.Quiet)
+    }
+    val space = Arrangement.spacedBy(4.dp)
+    if (onConnection == null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = space) {
+            searchAndFavorites()
+            categories()
+        }
+    } else {
+        // Two buttons leave too little room for the search in a narrow screen, so they go below it.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).widthIn(min = 280.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = space,
+                content = searchAndFavorites,
+            )
+            FlowRow(horizontalArrangement = space) {
+                categories()
+                NotebookButton("Conexión", onConnection, enabled = connectionEnabled, style = ActionStyle.Quiet)
             }
         }
     }

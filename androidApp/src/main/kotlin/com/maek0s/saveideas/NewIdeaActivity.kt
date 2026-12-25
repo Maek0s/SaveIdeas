@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
 import com.maek0s.saveideas.reminder.requestReminderPermission
 import com.maek0s.saveideas.ui.NewIdeaApp
 
@@ -24,6 +25,7 @@ class NewIdeaActivity : ComponentActivity() {
                 onReminderChosen = ::requestReminderPermission,
                 development = app.development,
                 openConversation = ::openConversation,
+                sync = app.sync.collectAsState().value,
             )
         }
     }

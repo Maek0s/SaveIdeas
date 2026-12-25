@@ -54,6 +54,22 @@ SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en 
 
 El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Conexión**. Si el token caduca o lo eliminas en GitHub, la lista te avisa en la siguiente consulta.
 
+## Sincronizar el móvil y el PC
+
+Con la sincronización, el cuaderno es el mismo en Android y en Windows: entras con Google en los dos y los cambios pasan solos de uno a otro mientras usas la app, también los que hiciste sin conexión. Si cambias el mismo texto en los dos sitios, se conservan las dos versiones. Una idea que eliminas en un dispositivo se elimina también en el otro, salvo que allí la hayas editado.
+
+**Las descargas de esta página no la incluyen.** Necesitas un proyecto propio de [Supabase](https://supabase.com/) y compilar la app con sus datos:
+
+1. Crea un proyecto en Supabase y ejecuta en su editor de SQL el archivo de [`supabase/migrations`](supabase/migrations).
+2. Activa el [acceso con Google](https://supabase.com/docs/guides/auth/social-login/auth-google) en Supabase.
+3. En las direcciones de redirección permitidas de Supabase, añade `saveideas://auth-callback` y `http://127.0.0.1:*/auth-callback/*`.
+4. Copia `sync.properties.example` como `sync.properties` y escribe la dirección de tu proyecto y su clave pública, nunca la secreta. Git ignora ese archivo.
+5. [Compila la app](#compilar-y-ejecutar) para cada dispositivo añadiendo `-PpersonalSync=true` a la orden de Gradle. Por ejemplo: `.\gradlew.bat :androidApp:assembleDebug -PpersonalSync=true`.
+6. Abre **Conexión** en SaveIdeas y pulsa **Entrar con Google** en cada dispositivo.
+7. Después de crear así tu cuenta, desactiva en Supabase el registro de usuarios nuevos para que nadie más pueda entrar.
+
+Al cerrar sesión, las ideas se quedan en el dispositivo. Si instalas encima una descarga de esta página, también las conservas, pero dejan de sincronizarse.
+
 ## Ideas de ejemplo
 
 1. **Proyecto de código · Gestor de tareas por proyecto.** Crear una app local con un tablero Kanban, filtros por prioridad y guardado automático.
@@ -68,19 +84,21 @@ El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todo
 
 ## Dónde se guardan las ideas
 
-SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno.
+SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno, salvo que compiles la app con [sincronización](#sincronizar-el-móvil-y-el-pc).
 
 | Plataforma | Ubicación |
 | --- | --- |
 | Android | Almacenamiento privado de la aplicación |
 | Windows | `%LOCALAPPDATA%\SaveIdeas\notebook.json` |
 
-SaveIdeas solo usa internet en Android y para dos cosas:
+Las descargas de esta página solo usan internet en Android y para dos cosas:
 
 - **Enviar a desarrollo** manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas.
 - **Completar ideas desde GitHub**, si guardas un token, lee la lista de tus repositorios y sus propuestas de cambios. No envía a GitHub nada de tus ideas.
 
 La clave de Claude y el token de GitHub se guardan cifrados en el móvil, cada uno por separado.
+
+Con la sincronización, Android y Windows también se conectan a tu proyecto de Supabase, donde queda una copia de tus ideas, proyectos y categorías. Viajan cifradas, pero **no hay cifrado de extremo a extremo**: quien administre ese proyecto puede leerlas. La sesión se guarda cifrada en cada dispositivo. La clave de Claude y el token de GitHub nunca se envían a Supabase.
 
 ## Compilar y ejecutar
 
@@ -114,6 +132,8 @@ El APK se genera en `androidApp/build/outputs/apk/debug/` y el MSI en `notebook/
 | --- | --- |
 | [`notebook/src/commonMain`](notebook/src/commonMain) | Dominio, casos de uso, almacenamiento JSON e interfaz compartida con Kotlin y Compose Multiplatform |
 | [`androidApp`](androidApp) | Actividades Android con Jetpack Compose, widget de pantalla de inicio, envío de ideas a Claude y consulta de propuestas en GitHub |
+| [`notebook/src/jvmCommonMain`](notebook/src/jvmCommonMain) | Conexión con Supabase que comparten Android y Windows |
+| [`supabase`](supabase) | Base de datos de la sincronización y sus pruebas |
 | [`notebook/src/desktopMain`](notebook/src/desktopMain) | Entrada y empaquetado para Windows con Compose Desktop |
 | [`notebook/src/commonTest`](notebook/src/commonTest) | Pruebas de persistencia, compatibilidad de datos, búsqueda y categorías |
 | [`androidApp/src/test`](androidApp/src/test) | Pruebas de las conexiones con Claude y GitHub, del envío y de la consulta de propuestas |

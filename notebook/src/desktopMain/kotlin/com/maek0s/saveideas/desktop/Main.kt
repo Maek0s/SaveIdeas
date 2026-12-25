@@ -78,7 +78,7 @@ fun main() {
                     state = windowState,
                 ) {
                     window.minimumSize = Dimension(360, 480)
-                    SaveIdeasApp(notebook)
+                    SaveIdeasApp(notebook, sync = sync)
                 }
             }
         }

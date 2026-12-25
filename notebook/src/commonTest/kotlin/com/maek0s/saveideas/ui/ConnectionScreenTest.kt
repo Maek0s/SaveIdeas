@@ -1,15 +1,29 @@
 package com.maek0s.saveideas.ui
 
+import com.maek0s.saveideas.MemoryRepository
+import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.InvalidConnection
+import com.maek0s.saveideas.application.sync.NotebookSync
+import com.maek0s.saveideas.application.sync.SignInFailed
+import com.maek0s.saveideas.application.sync.SyncStatus
+import com.maek0s.saveideas.sync.MemoryAccount
+import com.maek0s.saveideas.sync.MemoryConnection
+import com.maek0s.saveideas.sync.MemorySyncServer
+import com.maek0s.saveideas.sync.MemorySyncStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectionScreenTest {
@@ -90,5 +104,188 @@ class ConnectionScreenTest {
         assertFalse(changes.working)
         assertEquals(listOf<String?>("No se pudo.", "Revisa el token."), results)
         assertEquals(2, started)
+    }
+
+    // Sincronización
+
+    @Test
+    fun saysHowLongAgoItSynchronized() {
+        val minute = 60_000L
+        val hour = 60 * minute
+        val day = 24 * hour
+        val synced = 1_000 * day
+        val expected = listOf(
+            0L to "Actualizado ahora mismo",
+            minute - 1 to "Actualizado ahora mismo",
+            minute to "Actualizado hace 1 minuto",
+            2 * minute - 1 to "Actualizado hace 1 minuto",
+            5 * minute to "Actualizado hace 5 minutos",
+            hour - 1 to "Actualizado hace 59 minutos",
+            hour to "Actualizado hace 1 hora",
+            2 * hour to "Actualizado hace 2 horas",
+            day - 1 to "Actualizado hace 23 horas",
+            day to "Actualizado hace 1 día",
+            40 * day to "Actualizado hace 40 días",
+            // The clock of the device was put back.
+            -1L to "Actualizado ahora mismo",
+            -3 * day to "Actualizado ahora mismo",
+        )
+        for ((elapsed, text) in expected) assertEquals(text, syncNotice(SyncStatus.Ready(synced), synced + elapsed))
+    }
+
+    @Test
+    fun saysTheStateOfTheSynchronization() {
+        assertNull(syncNotice(SyncStatus.SignedOut, 0))
+        assertEquals("Todavía no se ha sincronizado.", syncNotice(SyncStatus.Ready(null), 0))
+        assertEquals("Sincronizando…", syncNotice(SyncStatus.Working, 0))
+        assertEquals("Sin conexión. Se sincronizará después.", syncNotice(SyncStatus.Offline, 0))
+        assertEquals("Vuelve a entrar con Google.", syncNotice(SyncStatus.Expired, 0))
+        assertEquals("Actualiza SaveIdeas para seguir sincronizando.", syncNotice(SyncStatus.UpdateRequired, 0))
+        assertEquals("“X” es demasiado larga para sincronizarla.", syncNotice(SyncStatus.TooLong("X"), 0))
+    }
+
+    @Test
+    fun aLongTitleDoesNotHideWhatHappensToTheIdea() {
+        val whole = "a".repeat(60)
+        assertEquals("“$whole” es demasiado larga para sincronizarla.", syncNotice(SyncStatus.TooLong(whole), 0))
+        assertEquals("“${"a".repeat(59)}…” es demasiado larga para sincronizarla.", syncNotice(SyncStatus.TooLong(whole + "a"), 0))
+        // The cut leaves no half emoji and no space before the dots.
+        val emoji = "a".repeat(58) + "\uD83D\uDE00" + "b".repeat(9)
+        assertEquals("“${"a".repeat(58)}…” es demasiado larga para sincronizarla.", syncNotice(SyncStatus.TooLong(emoji), 0))
+        val spaced = "a".repeat(58) + " " + "b".repeat(9)
+        assertEquals("“${"a".repeat(58)}…” es demasiado larga para sincronizarla.", syncNotice(SyncStatus.TooLong(spaced), 0))
+    }
+
+    @Test
+    fun asksBeforeSendingTheIdeasToAnotherAccount() {
+        assertEquals("Las ideas de este dispositivo se subirán a persona@example.com.", otherAccountNotice("persona@example.com"))
+        assertEquals("Las ideas de este dispositivo se subirán a otra cuenta.", otherAccountNotice(""))
+    }
+
+    private class Access(test: TestScope, user: String? = null) {
+        val account = MemoryAccount(user)
+        val sync = NotebookSync(
+            IdeaNotebook(MemoryRepository()), MemoryConnection(MemorySyncServer(), account) { 0 }, account,
+            MemorySyncStore(), test.backgroundScope,
+        ) { 0 }
+        val access = SyncAccess(sync, test.backgroundScope)
+    }
+
+    private val signInFailure = "No se ha podido entrar con Google. Inténtalo de nuevo."
+
+    @Test
+    fun waitsForTheBrowserUntilTheSignInEnds() = runTest {
+        val phone = Access(this)
+        val answer = CompletableDeferred<Unit>()
+        phone.account.signingIn = { answer.await() }
+        phone.access.signIn()
+        runCurrent()
+        assertTrue(phone.access.signingIn)
+        answer.complete(Unit)
+        runCurrent()
+        assertFalse(phone.access.signingIn)
+        assertNull(phone.access.issue)
+        assertEquals("ana", phone.account.user.value?.id)
+    }
+
+    @Test
+    fun aFailedSignInSaysOnlyWhatIsMeantForTheUser() = runTest {
+        val phone = Access(this)
+        for ((error, text) in listOf(
+            SignInFailed("Google no ha autorizado el acceso.") to "Google no ha autorizado el acceso.",
+            IllegalStateException("Supabase could not be reached") to signInFailure,
+        )) {
+            phone.account.signingIn = { throw error }
+            phone.access.signIn()
+            assertNull(phone.access.issue)
+            runCurrent()
+            assertEquals(text, phone.access.issue)
+            assertFalse(phone.access.signingIn)
+        }
+        phone.access.leaveScreen()
+        assertNull(phone.access.issue)
+    }
+
+    @Test
+    fun tryingAgainCancelsTheEarlierSignInWithoutAnError() = runTest {
+        val phone = Access(this)
+        var ended = 0
+        phone.account.signingIn = { try { awaitCancellation() } finally { ended++ } }
+        phone.access.signIn()
+        runCurrent()
+        // This one already has its code, so it goes on for a while and then fails.
+        val exchange = CompletableDeferred<Unit>()
+        phone.account.signingIn = { withContext(NonCancellable) { exchange.await() }; error("no longer valid") }
+        phone.access.signIn()
+        runCurrent()
+        assertEquals(1, ended)
+        assertTrue(phone.access.signingIn)
+
+        phone.account.signingIn = { awaitCancellation() }
+        phone.access.signIn()
+        runCurrent()
+        exchange.complete(Unit)
+        runCurrent()
+        assertTrue(phone.access.signingIn)
+        assertNull(phone.access.issue)
+        assertFalse(phone.sync.signInFailed.value)
+    }
+
+    @Test
+    fun aSignInCancelledFromAnotherScreenStopsWaitingWithoutAnError() = runTest {
+        val phone = Access(this)
+        phone.account.signingIn = { throw CancellationException("another screen began again") }
+        phone.access.signIn()
+        runCurrent()
+        assertFalse(phone.access.signingIn)
+        assertNull(phone.access.issue)
+    }
+
+    @Test
+    fun signingOutEndsAWaitingSignIn() = runTest {
+        val phone = Access(this, user = "ana")
+        phone.account.signingIn = { awaitCancellation() }
+        phone.access.signIn()
+        runCurrent()
+        phone.access.signOut()
+        assertFalse(phone.access.signingIn)
+        runCurrent()
+        assertFalse(phone.access.signingOut)
+        assertNull(phone.access.issue)
+        assertNull(phone.account.user.value)
+    }
+
+    @Test
+    fun aSessionThatCouldNotBeDeletedCanBeDeletedLater() = runTest {
+        val phone = Access(this, user = "ana")
+        phone.account.signingOut = { error("The stored session could not be deleted") }
+        phone.access.signOut()
+        assertTrue(phone.access.signingOut)
+        runCurrent()
+        assertFalse(phone.access.signingOut)
+        assertTrue(phone.access.sessionLeft)
+        // It is still true when the user comes back.
+        phone.access.leaveScreen()
+        assertTrue(phone.access.sessionLeft)
+
+        phone.account.signingOut = {}
+        phone.access.signOut()
+        runCurrent()
+        assertFalse(phone.access.sessionLeft)
+    }
+
+    @Test
+    fun aFailureNobodySawIsShownOnce() = runTest {
+        val phone = Access(this)
+        phone.access.showUnseenFailure()
+        assertNull(phone.access.issue)
+        phone.account.finishing = { error("no network") }
+        runCatching { phone.sync.finishSignIn("code") }
+
+        phone.access.showUnseenFailure()
+        assertEquals(signInFailure, phone.access.issue)
+        phone.access.leaveScreen()
+        phone.access.showUnseenFailure()
+        assertNull(phone.access.issue)
     }
 }

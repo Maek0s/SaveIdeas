@@ -75,6 +75,7 @@ internal fun IdeaEditor(
     handleBack: NotebookBackHandler = { _, _ -> },
     development: IdeaDevelopment? = null,
     openConversation: (String) -> Unit = {},
+    sync: SyncAccess? = null,
 ) {
     val (busy, error) = state
     val idea = stored ?: opened
@@ -121,7 +122,11 @@ internal fun IdeaEditor(
             return
         }
         Managing.Connection -> if (development != null) {
-            ConnectionScreen(development.settings, development.proposals, onClose = { managing = null }, handleBack = handleBack)
+            ConnectionScreen(
+                development.settings, development.proposals, sync,
+                onClose = { managing = null },
+                handleBack = handleBack,
+            )
             return
         }
         null -> Unit

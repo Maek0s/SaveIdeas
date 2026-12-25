@@ -1,5 +1,6 @@
 package com.maek0s.saveideas.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +14,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -103,16 +105,24 @@ internal fun backStep(working: Boolean, deletingConnection: Boolean, deletingTok
 }
 
 /**
- * Where the address and key that [settings] keeps are typed, and below them the token of [proposals], if accepted
- * changes are looked up. The saved keys are never shown.
+ * The synchronization of [sync], if this build has it, and where ideas can be sent from here, the address and key
+ * that [settings] keeps and the token of [proposals], if accepted changes are looked up. The saved keys are never shown.
  */
 @Composable
 internal fun ConnectionScreen(
-    settings: ConnectorSettings,
+    settings: ConnectorSettings?,
     proposals: ProposalCheck?,
+    sync: SyncAccess?,
     onClose: () -> Unit,
     handleBack: NotebookBackHandler,
 ) {
+    if (settings == null) {
+        handleBack(true, onClose)
+        NotebookScreen("Conexión", onClose) {
+            ConnectionParts(rememberScrollState()) { if (sync != null) SyncSection(sync) }
+        }
+        return
+    }
     val colors = notebookColors
     val scope = rememberCoroutineScope()
     val savedAddress by settings.address.collectAsState()
@@ -151,79 +161,90 @@ internal fun ConnectionScreen(
     val scroll = key(deleting) { rememberScrollState() }
     handleBack(true, goBack)
     NotebookScreen(if (deleting) "¿Borrar la conexión?" else "Conexión", goBack, backEnabled = !working) {
-        Box(Modifier.fillMaxSize().imePadding().then(rest.modifier), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().verticalScroll(scroll)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (deleting) {
-                        NotebookText("Para volver a enviar ideas tendrás que pegar la clave otra vez.", color = colors.secondary)
-                    } else {
-                        NotebookText(
-                            "Pega aquí la dirección y la clave de tu tarea de Claude. " +
-                                "Las encuentras en claude.ai/code/routines, en la activación por API de la tarea.",
-                            color = colors.secondary,
-                        )
-                        NotebookField(
-                            value = address,
-                            onValueChange = { address = it; issue = null; notice = null },
-                            label = "Dirección",
-                            placeholder = "",
-                            modifier = Modifier.fillMaxWidth(),
-                            readOnly = working,
-                            kind = FieldKind.Address,
-                        )
-                        NotebookField(
-                            value = key,
-                            onValueChange = { key = it; issue = null; notice = null },
-                            label = "Clave",
-                            placeholder = "",
-                            modifier = Modifier.fillMaxWidth(),
-                            hint = if (savedAddress == null) null
-                            else "Hay una clave guardada. Escribe otra solo si quieres cambiarla.",
-                            readOnly = working,
-                            kind = FieldKind.Secret,
-                        )
-                    }
-                    issue?.let {
-                        NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.danger)
-                    }
-                    notice?.let { NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (deleting) {
-                            NotebookButton("Cancelar", goBack, enabled = !working, style = ActionStyle.Secondary)
-                            NotebookButton("Borrar conexión", {
-                                change("No se pudo borrar la conexión. Vuelve a intentarlo.", { settings.clear() }) {
-                                    address = ""
-                                    key = ""
-                                    deleting = false
-                                }
-                            }, enabled = !working, style = ActionStyle.Destructive, icon = Glyph.Trash)
-                        } else {
-                            NotebookButton("Guardar conexión", {
-                                change("No se pudo guardar la conexión. Vuelve a intentarlo.", { settings.save(address, key) }) {
-                                    notice = unsavedTokenNotice(token)
-                                    if (notice == null) onClose() else key = ""
-                                }
-                            }, enabled = !working)
-                            if (savedAddress != null) {
-                                NotebookButton(
-                                    "Borrar conexión", { issue = null; notice = null; deleting = true },
-                                    enabled = !working, style = ActionStyle.Destructive, icon = Glyph.Trash,
-                                )
-                            }
+        ConnectionParts(scroll, rest.modifier) {
+            if (deleting) {
+                NotebookText("Para volver a enviar ideas tendrás que pegar la clave otra vez.", color = colors.secondary)
+            } else {
+                if (sync != null) {
+                    SyncSection(sync)
+                    PartDivider()
+                    NotebookText("Claude", Modifier.semantics { heading() }, role = TextRole.Card)
+                }
+                NotebookText(
+                    "Pega aquí la dirección y la clave de tu tarea de Claude. " +
+                        "Las encuentras en claude.ai/code/routines, en la activación por API de la tarea.",
+                    color = colors.secondary,
+                )
+                NotebookField(
+                    value = address,
+                    onValueChange = { address = it; issue = null; notice = null },
+                    label = "Dirección",
+                    placeholder = "",
+                    modifier = Modifier.fillMaxWidth(),
+                    readOnly = working,
+                    kind = FieldKind.Address,
+                )
+                NotebookField(
+                    value = key,
+                    onValueChange = { key = it; issue = null; notice = null },
+                    label = "Clave",
+                    placeholder = "",
+                    modifier = Modifier.fillMaxWidth(),
+                    hint = if (savedAddress == null) null
+                    else "Hay una clave guardada. Escribe otra solo si quieres cambiarla.",
+                    readOnly = working,
+                    kind = FieldKind.Secret,
+                )
+            }
+            issue?.let {
+                NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.danger)
+            }
+            notice?.let { NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (deleting) {
+                    NotebookButton("Cancelar", goBack, enabled = !working, style = ActionStyle.Secondary)
+                    NotebookButton("Borrar conexión", {
+                        change("No se pudo borrar la conexión. Vuelve a intentarlo.", { settings.clear() }) {
+                            address = ""
+                            key = ""
+                            deleting = false
                         }
-                    }
-                    if (proposals != null && !deleting) {
-                        Spacer(Modifier.height(4.dp))
-                        NotebookDivider()
-                        Spacer(Modifier.height(4.dp))
-                        GitHubConnection(
-                            proposals, changes,
-                            token = token, onTokenChange = { token = it; notice = null },
-                            deleting = deletingToken, onDeletingChange = { deletingToken = it },
+                    }, enabled = !working, style = ActionStyle.Destructive, icon = Glyph.Trash)
+                } else {
+                    NotebookButton("Guardar conexión", {
+                        change("No se pudo guardar la conexión. Vuelve a intentarlo.", { settings.save(address, key) }) {
+                            notice = unsavedTokenNotice(token)
+                            if (notice == null) onClose() else key = ""
+                        }
+                    }, enabled = !working)
+                    if (savedAddress != null) {
+                        NotebookButton(
+                            "Borrar conexión", { issue = null; notice = null; deleting = true },
+                            enabled = !working, style = ActionStyle.Destructive, icon = Glyph.Trash,
                         )
                     }
                 }
             }
+            if (proposals != null && !deleting) {
+                PartDivider()
+                GitHubConnection(
+                    proposals, changes,
+                    token = token, onTokenChange = { token = it; notice = null },
+                    deleting = deletingToken, onDeletingChange = { deletingToken = it },
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun ConnectionParts(scroll: ScrollState, modifier: Modifier = Modifier, parts: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().imePadding().then(modifier), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().verticalScroll(scroll)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = parts)
+        }
+    }
+}
+
+@Composable
+private fun PartDivider() = Box(Modifier.padding(vertical = 16.dp)) { NotebookDivider() }
