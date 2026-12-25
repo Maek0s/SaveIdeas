@@ -4,6 +4,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.dueReminders
 import com.maek0s.saveideas.domain.nextReminderAt
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -27,5 +28,19 @@ suspend fun deliverReminders(
         due.forEach { notify(it) }
         // Saving emits new contents, which restarts this block with the following reminder.
         notebook.completeReminders(due.map(Idea::id))
+    }
+}
+
+/**
+ * Runs reminder [work] that has no screen to report to. An unreadable notebook or a failed save ends it
+ * quietly; the app shows the problem the next time it is opened.
+ */
+suspend fun runUnattended(work: suspend () -> Unit) {
+    try {
+        work()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // The failure is not logged: its message can include the text of the ideas.
     }
 }
