@@ -21,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -31,6 +32,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 
 class SupabaseSessionTest {
     private val server = MockWebServer()
@@ -271,6 +273,56 @@ class SupabaseSessionTest {
         assertNull(vault.text)
     }
 
+    // Two sign-ins at once
+
+    @Test
+    fun theFailureOfAnEarlierSignInKeepsTheNewOne() = runBlocking<Unit> {
+        val failure = CompletableDeferred<String>()
+        val code = CompletableDeferred<String>()
+        val answers = ArrayDeque(listOf(failure, code))
+        val opened = Channel<Unit>(Channel.UNLIMITED)
+        val session = session {
+            it(REDIRECT)
+            val answer = answers.removeFirst()
+            opened.send(Unit)
+            answer.await()
+        }
+        val first = async(Dispatchers.Default) { runCatching { session.signIn() } }
+        opened.receive()
+        val second = async(Dispatchers.Default) { session.signIn() }
+        opened.receive()
+
+        failure.completeExceptionally(IllegalStateException("The window was closed."))
+        assertTrue(first.await().exceptionOrNull() is IllegalStateException)
+        server.enqueue(sessionAnswer("1"))
+        code.complete("code-secret")
+        second.await()
+
+        assertEquals(PERSON, session.user.value)
+        assertEquals("access-1", session().also { it.load() }.accessToken())
+    }
+
+    @Test
+    fun finishingASignInThatStillWaitsUsesOnlyOneCode() = runBlocking<Unit> {
+        val opened = CompletableDeferred<Unit>()
+        val code = CompletableDeferred<String>()
+        val session = session {
+            opened.complete(Unit)
+            code.await()
+        }
+        val waiting = async(Dispatchers.Default) { runCatching { session.signIn() } }
+        opened.await()
+        server.enqueue(sessionAnswer("1"))
+
+        assertTrue(session.finishSignIn("code-secret"))
+        code.complete("code-other")
+
+        assertTrue(waiting.await().exceptionOrNull() is IOException)
+        assertEquals(PERSON, session.user.value)
+        assertEquals("access-1", session.accessToken())
+        assertEquals(1, server.requestCount)
+    }
+
     // Renewing
 
     @Test
@@ -413,6 +465,63 @@ class SupabaseSessionTest {
 
         assertNull(session.user.value)
         assertNull(vault.text)
+    }
+
+    @Test
+    fun signOutDoesNotWaitForTheServer() = runBlocking<Unit> {
+        val session = signedIn()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+
+        withTimeout(2_000) { session.signOut() }
+
+        assertNull(session.user.value)
+        assertEquals("/auth/v1/logout?scope=local", takeRequest().path)
+    }
+
+    @Test
+    fun signOutRenewsAnExpiredTokenToEndTheSessionInTheServer() = runBlocking<Unit> {
+        val session = signedIn()
+        now += HOUR
+        server.enqueue(sessionAnswer("2"))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        session.signOut()
+
+        assertEquals("""{"refresh_token":"refresh-1"}""", takeRequest().body.readUtf8())
+        val request = takeRequest()
+        assertEquals("/auth/v1/logout?scope=local", request.path)
+        assertEquals("Bearer access-2", request.getHeader("Authorization"))
+        assertNull(session.user.value)
+        assertNull(vault.text)
+    }
+
+    @Test
+    fun signOutUsesTheTokenOfARenewalInProgress() = runBlocking<Unit> {
+        val session = signedIn()
+        now += HOUR
+        server.enqueue(sessionAnswer("2").setHeadersDelay(200, TimeUnit.MILLISECONDS))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val token = async(Dispatchers.Default) { runCatching { session.accessToken() } }
+        takeRequest()
+
+        session.signOut()
+
+        assertEquals("Bearer access-2", takeRequest().getHeader("Authorization"))
+        assertTrue(token.await().exceptionOrNull() is IOException)
+        assertNull(vault.text)
+    }
+
+    @Test
+    fun signOutTriesARejectedRenewalOnce() = runBlocking<Unit> {
+        val session = signedIn()
+        now += HOUR
+        server.enqueue(status(400))
+
+        session.signOut()
+
+        assertEquals("/auth/v1/token?grant_type=refresh_token", takeRequest().path)
+        assertNull(withContext(Dispatchers.IO) { server.takeRequest(200, TimeUnit.MILLISECONDS) })
+        assertNull(session.user.value)
     }
 
     @Test

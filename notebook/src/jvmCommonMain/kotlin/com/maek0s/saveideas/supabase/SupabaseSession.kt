@@ -17,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -105,8 +106,11 @@ class SupabaseSession internal constructor(
     private val currentUser = MutableStateFlow<SyncUser?>(null)
     override val user: StateFlow<SyncUser?> = currentUser.asStateFlow()
 
-    /** Outlives whoever asked: an abandoned renewal would lose the only refresh token that is still valid. */
-    private val renewals = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /**
+     * For what outlives whoever asked: an abandoned renewal would lose the only refresh token that is still valid,
+     * and signing out does not wait for the server.
+     */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Reads the stored session; until then nobody is signed in. */
     suspend fun load() = change { }
@@ -210,41 +214,55 @@ class SupabaseSession internal constructor(
         val renewal = lock.withLock {
             checkCurrent(signedIn)
             val tokens = signedIn.tokens
-            if (tokens.access != rejected && tokens.expiresAt - now() >= RENEWAL_MARGIN) return tokens.access
+            if (tokens.access != rejected && tokens.areFresh()) return tokens.access
             signedIn.renewal?.takeIf { it.isActive }
-                ?: renewals.async { renew(signedIn) }.also { signedIn.renewal = it }
+                ?: background.async { renew(signedIn) }.also { signedIn.renewal = it }
         }
         return renewal.await().access
     }
 
+    private fun SessionTokens.areFresh() = expiresAt - now() >= RENEWAL_MARGIN
+
     private suspend fun renew(signedIn: SignedIn): SessionTokens {
+        val renewed = try {
+            requestRenewal(signedIn)
+        } catch (expired: SessionExpired) {
+            checkCurrent(signedIn)
+            throw expired
+        }
+        change {
+            // The earlier refresh token is spent: this one must be safe before anything else.
+            if (current === signedIn) store(SignedIn(signedIn.user, renewed))
+            // Also when it was closed meanwhile: the server still has to be told, with this token.
+            signedIn.tokens = renewed
+            checkCurrent(signedIn)
+        }
+        return renewed
+    }
+
+    private suspend fun requestRenewal(signedIn: SignedIn): SessionTokens {
         val answer = http.post(
             "/auth/v1/token?grant_type=refresh_token",
             buildJsonObject { put("refresh_token", signedIn.tokens.refresh) }.toString(),
             ANSWER_LIMIT,
         )
-        checkCurrent(signedIn)
         when (answer.status) {
             HttpURLConnection.HTTP_OK -> Unit
             400, 401, 403 -> throw SessionExpired()
             else -> throw IOException("Supabase answered the renewal with status ${answer.status}")
         }
-        val renewed = readAnswer(answer.text) {
+        return readAnswer(answer.text) {
             require(it.user().id == signedIn.user.id)
             it.tokens()
         }
-        change {
-            checkCurrent(signedIn)
-            // The earlier refresh token is spent: this one must be safe before anything else.
-            store(SignedIn(signedIn.user, renewed))
-            signedIn.tokens = renewed
-        }
-        return renewed
     }
 
     // Leaving
 
-    /** Closes the session here even without a connection. Throws [IOException] if it could not be deleted. */
+    /**
+     * Closes the session here without waiting for the server, which is told apart. Throws [IOException] if it could
+     * not be deleted.
+     */
     override suspend fun signOut() {
         var deleted = true
         val closed = change {
@@ -259,14 +277,19 @@ class SupabaseSession internal constructor(
             }
             closed
         }
-        if (closed != null) {
-            try {
-                http.post("/auth/v1/logout?scope=local", "{}", ANSWER_LIMIT, closed.tokens.access)
-            } catch (_: IOException) {
-                // The server forgets it on its own.
-            }
-        }
+        if (closed != null) background.launch { closeInServer(closed) }
         if (!deleted) throw IOException("The stored session could not be deleted")
+    }
+
+    private suspend fun closeInServer(closed: SignedIn) {
+        // It may have spent the refresh token already.
+        closed.renewal?.join()
+        try {
+            val tokens = closed.tokens.takeIf { it.areFresh() } ?: requestRenewal(closed)
+            http.post("/auth/v1/logout?scope=local", "{}", ANSWER_LIMIT, tokens.access)
+        } catch (_: Exception) {
+            // The session stays open in the server, but this device no longer has its tokens.
+        }
     }
 
     // Storing it

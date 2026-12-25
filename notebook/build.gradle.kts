@@ -59,6 +59,10 @@ abstract class GenerateSyncConfiguration : DefaultTask() {
             throw GradleException("«url» de sync.properties debe ser como https://ejemplo.supabase.co.")
         }
         val key = value("publishableKey")
+        // Quotes, for example, would hide a secret key from the next check.
+        if (!Regex("[A-Za-z0-9._-]+").matches(key)) {
+            throw GradleException("«publishableKey» de sync.properties tiene caracteres no válidos. Cópiala sin comillas ni espacios.")
+        }
         if (key.startsWith("sb_secret_") || roleOf(key) == "service_role") {
             throw GradleException("«publishableKey» de sync.properties es una clave secreta. Usa la clave pública.")
         }

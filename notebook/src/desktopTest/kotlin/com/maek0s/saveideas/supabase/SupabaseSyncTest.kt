@@ -77,6 +77,7 @@ class SupabaseSyncTest {
     /** Enters with another account, whose tokens are access-other and refresh-other. */
     private suspend fun SupabaseSession.changeAccount() {
         signOut()
+        takeRequest()
         signIn()
         assertEquals(OTHER_PERSON, user.value)
     }
@@ -293,14 +294,15 @@ class SupabaseSyncTest {
         server.enqueue(sessionAnswer("late", OTHER_PERSON).setHeadersDelay(400, TimeUnit.MILLISECONDS))
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(sessionAnswer("1"))
-        repeat(2) { takeRequest() }
+        takeRequest()
         val renewing = async(Dispatchers.Default) { runCatching { sync(session).exchange(OTHER_PERSON.id, listOf(idea), 0) } }
         takeRequest()
         session.signOut()
+        val logout = takeRequest()
         session.signIn()
         assertTrue(renewing.await().exceptionOrNull() is IOException)
 
-        val paths = List(2) { takeRequest().path }
+        val paths = listOf(logout, takeRequest()).map { it.path }
         assertEquals(listOf("/auth/v1/logout?scope=local", "/auth/v1/token?grant_type=pkce"), paths)
         assertEquals(PERSON, session.user.value)
         assertEquals("access-1", session.accessToken())
