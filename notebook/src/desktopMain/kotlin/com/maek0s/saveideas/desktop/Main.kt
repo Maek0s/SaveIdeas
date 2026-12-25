@@ -3,6 +3,7 @@ package com.maek0s.saveideas.desktop
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
@@ -13,6 +14,9 @@ import androidx.compose.ui.window.rememberWindowState
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.deliverReminders
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
+import com.maek0s.saveideas.infrastructure.JsonRemovalLog
+import com.maek0s.saveideas.supabase.startSync
+import com.maek0s.saveideas.supabase.syncConfiguration
 import com.maek0s.saveideas.ui.SaveIdeasApp
 import java.awt.Dimension
 import java.nio.channels.FileChannel
@@ -21,6 +25,10 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import javax.swing.JOptionPane
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import org.jetbrains.skia.Image
 
@@ -35,7 +43,16 @@ fun main() {
             return
         }
         lock.use {
-            val notebook = IdeaNotebook(JsonIdeaRepository(dataDirectory.toOkioPath()))
+            val directory = dataDirectory.toOkioPath()
+            val configuration = syncConfiguration
+            val notebook = IdeaNotebook(
+                JsonIdeaRepository(directory),
+                removals = configuration?.let { JsonRemovalLog(directory) },
+            )
+            val sync = configuration?.let {
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                runBlocking { startSync(it, notebook, directory, WindowsVault(dataDirectory), LoopbackBrowser(), scope) }
+            }
             val icon = object {}.javaClass.getResourceAsStream("/saveideas.png")?.use {
                 BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
             }
@@ -50,11 +67,15 @@ fun main() {
                         )
                     }
                 }
+                val windowState = rememberWindowState(width = 980.dp, height = 760.dp)
+                LaunchedEffect(sync) {
+                    if (sync != null) snapshotFlow { windowState.isMinimized }.collect { sync.setVisible(!it) }
+                }
                 Window(
                     onCloseRequest = ::exitApplication,
                     title = "SaveIdeas",
                     icon = icon,
-                    state = rememberWindowState(width = 980.dp, height = 760.dp),
+                    state = windowState,
                 ) {
                     window.minimumSize = Dimension(360, 480)
                     SaveIdeasApp(notebook)

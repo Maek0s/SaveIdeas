@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 /** The account in use; [id] tells accounts apart and [email] is what the user sees. */
 data class SyncUser(val id: String, val email: String)
 
+/** Thrown by [SyncAccount.signIn] when the browser did not bring a code. The message is shown as is. */
+class SignInFailed(message: String) : Exception(message)
+
 /** Thrown by a [SyncServer] when the user must sign in again. */
 class SessionExpired : Exception()
 

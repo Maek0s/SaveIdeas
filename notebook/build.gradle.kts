@@ -138,6 +138,7 @@ kotlin {
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+                implementation("net.java.dev.jna:jna-platform:5.19.1")
             }
         }
     }

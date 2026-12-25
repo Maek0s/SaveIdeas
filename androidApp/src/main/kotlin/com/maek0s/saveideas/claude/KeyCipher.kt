@@ -18,6 +18,7 @@ private const val KEYSTORE = "AndroidKeyStore"
 /** Must not change: it decrypts the keys that are already stored. */
 internal const val CLAUDE_KEY_ALIAS = "saveideas.claude"
 internal const val GITHUB_KEY_ALIAS = "saveideas.github"
+internal const val SYNC_KEY_ALIAS = "saveideas.sync"
 
 internal class KeyCipher(private val secretKey: () -> SecretKey, val forgetKey: () -> Unit) {
     /** The 12 byte IV followed by the encrypted text. A key that can no longer be used is replaced once. */

@@ -32,8 +32,8 @@ suspend fun deliverReminders(
 }
 
 /**
- * Runs reminder [work] that has no screen to report to. An unreadable notebook or a failed save ends it
- * quietly; the app shows the problem the next time it is opened.
+ * Runs [work] that has no screen to report to, such as delivering a reminder. An unreadable notebook, a failed
+ * save or any other failure ends it quietly; the app shows the problem the next time it is opened.
  */
 suspend fun runUnattended(work: suspend () -> Unit) {
     try {

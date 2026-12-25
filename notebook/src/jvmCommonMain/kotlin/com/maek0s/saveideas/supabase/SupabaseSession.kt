@@ -1,6 +1,7 @@
 package com.maek0s.saveideas.supabase
 
 import com.maek0s.saveideas.application.sync.SessionExpired
+import com.maek0s.saveideas.application.sync.SignInFailed
 import com.maek0s.saveideas.application.sync.SyncAccount
 import com.maek0s.saveideas.application.sync.SyncUser
 import java.io.IOException
@@ -49,8 +50,9 @@ interface SessionVault {
 }
 
 /**
- * Opens an address in the browser and returns the code that comes back to the `redirectTo` given to it. When the
- * code may arrive after the system closed the app, [SupabaseSession.finishSignIn] takes it instead.
+ * Opens an address in the browser and returns the code that comes back to the `redirectTo` given to it, or throws
+ * [SignInFailed]. When the code may arrive after the system closed the app, [SupabaseSession.finishSignIn] takes
+ * it instead.
  */
 fun interface GoogleBrowser {
     suspend fun authorize(address: (redirectTo: String) -> String): String
