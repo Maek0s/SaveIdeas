@@ -41,6 +41,12 @@ internal fun NotebookContents.syncData(): Map<SyncKey, JsonObject> = buildMap {
     ideas.forEach { put(SyncKey(SyncKind.Idea, it.id), storable(json.encodeToJsonElement(it))) }
 }
 
+internal fun NotebookContents.syncKeys(): Set<SyncKey> = buildSet {
+    projects.forEach { add(SyncKey(SyncKind.Project, it.id)) }
+    categories.forEach { add(SyncKey(SyncKind.Category, it.id)) }
+    ideas.forEach { add(SyncKey(SyncKind.Idea, it.id)) }
+}
+
 /**
  * What the server lacks if it holds [base]: projects and categories, then the ideas that refer to them and
  * finally the deletions.

@@ -1,5 +1,8 @@
 package com.maek0s.saveideas.application
 
+import com.maek0s.saveideas.application.sync.RemovalLog
+import com.maek0s.saveideas.application.sync.SyncKey
+import com.maek0s.saveideas.application.sync.syncKeys
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaCompletion
@@ -10,6 +13,7 @@ import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.categoryName
 import com.maek0s.saveideas.domain.projectName
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -26,9 +30,14 @@ interface IdeaRepository {
 /** The notebook after saving an editor and [idea], the one the editor goes on with: it may be a copy. */
 data class SavedIdea(val contents: NotebookContents, val idea: Idea)
 
+/** What a synchronization starts from; [removed] are the items the user, or a merge, took out of [contents]. */
+internal class SyncableNotebook(val contents: NotebookContents, val removed: Set<SyncKey>)
+
 @OptIn(ExperimentalUuidApi::class)
 class IdeaNotebook(
     private val repository: IdeaRepository,
+    /** Needed to synchronize deletions; null when the app does not synchronize. */
+    private val removals: RemovalLog? = null,
     private val timestamp: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val lock = Mutex()
@@ -77,9 +86,27 @@ class IdeaNotebook(
         return SavedIdea(contents, saved)
     }
 
-    /** Applies what arrived from another device; nothing is written when [change] changes nothing. */
-    internal suspend fun applySync(change: (NotebookContents) -> NotebookContents): NotebookContents =
-        updateIfChanged(change)
+    /**
+     * Applies what arrived from another device; nothing is written when [change] changes nothing. An item of
+     * [arriving], new for this device, that is not in the result counts as removed.
+     */
+    internal suspend fun applySync(
+        arriving: Set<SyncKey> = emptySet(),
+        change: (NotebookContents) -> NotebookContents,
+    ): NotebookContents = updateIfChanged(arriving, change)
+
+    /** The notebook as it is stored now and what was removed from it. */
+    internal suspend fun readForSync(): SyncableNotebook = lock.withLock {
+        val contents = repository.load().also { savedContents.value = it }
+        SyncableNotebook(contents, loadRemovals() - contents.syncKeys())
+    }
+
+    /** Forgets the removals of items that exist again or that no other device has, because they are not in [live]. */
+    internal suspend fun forgetRemovalsExcept(live: Set<SyncKey>) = lock.withLock {
+        val removed = loadRemovals()
+        val needed = (removed intersect live) - repository.load().syncKeys()
+        if (needed != removed) saveRemovals(needed)
+    }
 
     /** Marks the reminders of [ids] as delivered; ideas that no longer exist are ignored. */
     suspend fun completeReminders(ids: Collection<String>): NotebookContents = update { contents ->
@@ -206,12 +233,20 @@ class IdeaNotebook(
     }
 
     private suspend fun update(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
-        change(repository.load()).also { store(it) }
+        val stored = repository.load()
+        change(stored).also {
+            logRemovals(stored.syncKeys() - it.syncKeys())
+            store(it)
+        }
     }
 
-    private suspend fun updateIfChanged(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
+    private suspend fun updateIfChanged(
+        arriving: Set<SyncKey> = emptySet(),
+        change: (NotebookContents) -> NotebookContents,
+    ): NotebookContents = lock.withLock {
         val stored = repository.load()
         val changed = change(stored)
+        logRemovals(stored.syncKeys() + arriving - changed.syncKeys())
         // Shown even if nothing changes: an earlier write may have been cancelled once it was already on the disk.
         if (changed == stored) stored.also { savedContents.value = it } else changed.also { store(it) }
     }
@@ -219,5 +254,29 @@ class IdeaNotebook(
     private suspend fun store(contents: NotebookContents) {
         repository.replace(contents)
         savedContents.value = contents
+    }
+
+    /** Before the notebook is written: after a cut, an item that is still there does not count as removed. */
+    private suspend fun logRemovals(removed: Set<SyncKey>) {
+        if (removals != null && removed.isNotEmpty()) saveRemovals(loadRemovals() + removed)
+    }
+
+    // A log that fails never prevents saving: without it, what was removed comes back from the other devices.
+
+    private suspend fun loadRemovals(): Set<SyncKey> = try {
+        removals?.load().orEmpty()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptySet()
+    }
+
+    private suspend fun saveRemovals(removed: Set<SyncKey>) {
+        try {
+            removals?.save(removed)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
     }
 }

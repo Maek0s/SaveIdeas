@@ -1,6 +1,7 @@
 package com.maek0s.saveideas.application.sync
 
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.application.SyncableNotebook
 import com.maek0s.saveideas.domain.NotebookContents
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
@@ -32,6 +33,9 @@ private const val SAVE_DELAY = 3_000L
 private const val VISIBLE_INTERVAL = 60_000L
 private const val MAX_ROUNDS = 20
 
+/** Between two attempts when the first one could not send everything. */
+private const val CONTINUE_DELAY = 3_000L
+
 /** Waits after consecutive failures; the last one repeats. */
 private val RETRY_DELAYS = listOf(1, 2, 4, 8, 15).map { it * 60_000L }
 
@@ -57,6 +61,7 @@ class NotebookSync(
     }
 
     private val session = MutableStateFlow<Session?>(null)
+    private var signingOut = false
 
     /** Held while the session changes or a result is used, so a result never outlives its session. */
     private val lock = Mutex()
@@ -73,22 +78,26 @@ class NotebookSync(
     val confirmAccount: StateFlow<Boolean> = awaitingConfirmation.asStateFlow()
 
     init {
-        scope.launch { account.user.collect { if (it?.id != session.value?.user?.id) begin(it) } }
+        scope.launch { account.user.collect { followAccount() } }
         scope.launch { session.collectLatest { if (it != null) keepSynchronized(it) } }
     }
 
     suspend fun signIn() {
         account.signIn()
-        begin(account.user.value, syncNow = true)
+        lock.withLock { begin(account.user.value, syncNow = true) }
     }
 
     // Not cancelled with its screen: the account could be left half closed.
     suspend fun signOut() = withContext(NonCancellable) {
-        begin(null)
+        lock.withLock {
+            signingOut = true
+            begin(null)
+        }
         try {
             account.signOut()
         } finally {
-            account.user.value?.let { begin(it) }
+            lock.withLock { signingOut = false }
+            followAccount()
         }
     }
 
@@ -111,7 +120,14 @@ class NotebookSync(
         if (visible) syncNow()
     }
 
-    private suspend fun begin(user: SyncUser?, syncNow: Boolean = false) = lock.withLock {
+    /** Starts or ends the session if the account changed on its own, for example when the app opens. */
+    private suspend fun followAccount() = lock.withLock {
+        val user = account.user.value
+        if (!signingOut && user?.id != session.value?.user?.id) begin(user)
+    }
+
+    /** With [lock] held. */
+    private fun begin(user: SyncUser?, syncNow: Boolean = false) {
         val next = user?.let(::Session)
         session.value = next
         awaitingConfirmation.value = false
@@ -143,6 +159,7 @@ class NotebookSync(
             when (result) {
                 SyncStatus.Expired -> awaitCancellation()
                 SyncStatus.UpdateRequired -> session.requests.receive()
+                SyncStatus.Working -> withTimeoutOrNull(CONTINUE_DELAY) { session.requests.receive() }
                 SyncStatus.Offline -> {
                     val wait = RETRY_DELAYS[failures.coerceAtMost(RETRY_DELAYS.lastIndex)]
                     failures++
@@ -175,9 +192,9 @@ class NotebookSync(
 
     /** What a synchronization brought is not pending, nor what an earlier attempt already sent. */
     private suspend fun hasPendingChanges(session: Session): Boolean = try {
-        val contents = notebook.contents.value
+        val stored = notebook.readForSync()
         val state = store.load()
-        contents == null || state?.account != session.user.id || state.pendingIn(contents).isNotEmpty()
+        state?.account != session.user.id || !state.belongsTo(stored) || state.pendingIn(stored).isNotEmpty()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
@@ -186,7 +203,7 @@ class NotebookSync(
 
     // What
 
-    /** Synchronizes and shows the result; null when nothing was done. */
+    /** Synchronizes and shows the result; null when nothing was done and Working when there is more to send. */
     private suspend fun attempt(session: Session): SyncStatus? {
         val result = try {
             synchronize(session)
@@ -204,29 +221,40 @@ class NotebookSync(
     }
 
     private suspend fun synchronize(session: Session): SyncStatus? {
-        var tooLongTitle: String? = null
-        for (round in 0 until MAX_ROUNDS) {
-            // Read from the disk and before the state: if the notebook is lost, its state does not count.
-            val contents = notebook.applySync { it }
-            val state = stateFor(session, contents) ?: return null
-            val outgoing = state.outgoingIn(contents)
-            tooLongTitle = outgoing.tooLongTitle
-            if (round > 0 && outgoing.request.isEmpty()) break
+        var restarted = false
+        var pendingAtFirst = 0
+        var round = 0
+        while (true) {
+            val stored = notebook.readForSync()
+            var state = stateFor(session, stored) ?: return null
+            // Once is enough: if the log cannot be written, something could always be missing.
+            if (!restarted && !state.belongsTo(stored)) {
+                restarted = true
+                state = SyncState(session.user.id).also { store.save(it) }
+            }
+            val outgoing = state.outgoingIn(stored)
+            if (round > 0 && outgoing.request.isEmpty()) {
+                return outgoing.tooLongTitle?.let(SyncStatus::TooLong) ?: SyncStatus.Ready(timestamp())
+            }
+            val pending = state.pendingIn(stored).size
+            if (round == 0) pendingAtFirst = pending
+            // Without progress, something is wrong and the next attempt must wait like after a failure.
+            if (round == MAX_ROUNDS) return if (pending < pendingAtFirst) SyncStatus.Working else SyncStatus.Offline
             if (!exchange(session, state, outgoing.request)) return null
+            round++
         }
-        return tooLongTitle?.let(SyncStatus::TooLong) ?: SyncStatus.Ready(timestamp())
     }
 
     /** Null while the user has not accepted that the ideas go up to a different account. */
-    private suspend fun stateFor(session: Session, contents: NotebookContents): SyncState? {
-        val stored = store.load()
-        if (stored?.account == session.user.id) return stored
-        if (stored != null && !session.accepted) {
+    private suspend fun stateFor(session: Session, notebook: SyncableNotebook): SyncState? {
+        val state = store.load()
+        if (state?.account == session.user.id) return state
+        if (state != null && !session.accepted) {
             ifCurrent(session) { awaitingConfirmation.value = true }
             return null
         }
         // An empty notebook has nothing to keep, and could replace the copy of the one that was lost.
-        if (contents != NotebookContents()) store.backUp(contents)
+        if (notebook.contents != NotebookContents()) store.backUp(notebook.contents)
         return SyncState(session.user.id).also { store.save(it) }
     }
 
@@ -239,15 +267,17 @@ class NotebookSync(
         val batch = server.exchange(request, state.cursor)
         return ifCurrent(session) {
             val before = sending.withoutLost(request, batch)
-            notebook.applySync { current -> mergeReceived(current, before, batch.items) }
+            val after = before.received(batch)
+            notebook.applySync(before.arrivingIn(batch)) { current -> mergeReceived(current, before, batch) }
             // After the notebook: repeating a merge changes nothing, but a skipped one would lose changes.
-            store.save(before.received(batch))
+            store.save(after)
+            notebook.forgetRemovalsExcept(after.liveKeys())
         }
     }
 
     @OptIn(ExperimentalUuidApi::class)
-    private fun mergeReceived(current: NotebookContents, state: SyncState, items: List<SyncItem>): NotebookContents = try {
-        merge(current, state.baseFor(current, items), items, timestamp()) { Uuid.random().toString() }
+    private fun mergeReceived(current: NotebookContents, state: SyncState, batch: SyncBatch): NotebookContents = try {
+        merge(current, state.baseFor(current, batch), batch.items, timestamp()) { Uuid.random().toString() }
     } catch (_: SerializationException) {
         throw UpdateRequired()
     } catch (_: IllegalStateException) {

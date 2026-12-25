@@ -11,21 +11,17 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-internal const val SYNC_STATE_FILE = "sync.json"
-
 /** Keeps the synchronization state next to the notebook of [JsonIdeaRepository], in the same [directory]. */
 class JsonSyncStore(
-    private val directory: Path,
+    directory: Path,
     private val fileSystem: FileSystem = FileSystem.SYSTEM,
 ) : SyncStore {
-    private val file = directory / SYNC_STATE_FILE
+    private val file = directory / "sync.json"
     private val backup = directory / "notebook-before-sync.json"
-    private val notebook = directory / NOTEBOOK_FILE
     private val json = Json { encodeDefaults = true }
 
     override suspend fun load(): SyncState? = withContext(Dispatchers.IO) {
-        // Without its notebook, everything known would look like deleted by the user.
-        if (!fileSystem.exists(file) || !fileSystem.exists(notebook)) return@withContext null
+        if (!fileSystem.exists(file)) return@withContext null
         val text = fileSystem.read(file) { readUtf8() }
         try {
             json.decodeFromString<SyncState>(text)

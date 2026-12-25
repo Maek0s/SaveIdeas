@@ -83,7 +83,7 @@ class ProposalCheckTest {
         clock: () -> Long = { NOW },
     ): IdeaNotebook {
         repository.replace(NotebookContents(ideas.toList()))
-        return IdeaNotebook(repository, clock).also { it.load() }
+        return IdeaNotebook(repository, timestamp = clock).also { it.load() }
     }
 
     private fun TestScope.proposalCheck(

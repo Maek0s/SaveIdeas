@@ -1,5 +1,6 @@
 package com.maek0s.saveideas.sync
 
+import com.maek0s.saveideas.application.sync.RemovalLog
 import com.maek0s.saveideas.application.sync.SyncAccount
 import com.maek0s.saveideas.application.sync.SyncBatch
 import com.maek0s.saveideas.application.sync.SyncItem
@@ -97,6 +98,13 @@ internal class MemoryAccount(initial: String? = "ana") : SyncAccount {
 }
 
 private fun userOf(id: String) = SyncUser(id, "$id@example.com")
+
+internal class MemoryRemovalLog : RemovalLog {
+    var removed = emptySet<SyncKey>()
+    override suspend fun load() = removed
+    var failing = false
+    override suspend fun save(removed: Set<SyncKey>) { check(!failing); this.removed = removed }
+}
 
 internal class MemorySyncStore : SyncStore {
     var state: SyncState? = null

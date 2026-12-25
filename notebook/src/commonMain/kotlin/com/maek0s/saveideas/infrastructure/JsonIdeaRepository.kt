@@ -12,11 +12,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okio.FileSystem
-import okio.IOException
 import okio.Path
 
 private const val CURRENT_SCHEMA = 5
-internal const val NOTEBOOK_FILE = "notebook.json"
 
 private val json = Json { encodeDefaults = true }
 
@@ -24,7 +22,7 @@ class JsonIdeaRepository(
     private val directory: Path,
     private val fileSystem: FileSystem = FileSystem.SYSTEM,
 ) : IdeaRepository {
-    private val file = directory / NOTEBOOK_FILE
+    private val file = directory / "notebook.json"
 
     override suspend fun load(): NotebookContents = withContext(Dispatchers.IO) {
         if (!fileSystem.exists(file)) return@withContext NotebookContents()
@@ -34,17 +32,7 @@ class JsonIdeaRepository(
     }
 
     override suspend fun replace(contents: NotebookContents) = withContext(Dispatchers.IO) {
-        if (!fileSystem.exists(file)) forgetSyncState()
         fileSystem.replaceText(file, encodeNotebook(contents))
-    }
-
-    /** The state of a lost notebook would make everything missing in the new one look deleted by the user. */
-    private fun forgetSyncState() {
-        try {
-            fileSystem.delete(directory / SYNC_STATE_FILE)
-        } catch (_: IOException) {
-            // Synchronization never prevents saving.
-        }
     }
 }
 

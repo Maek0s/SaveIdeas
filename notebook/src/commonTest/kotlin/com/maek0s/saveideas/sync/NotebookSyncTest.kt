@@ -14,6 +14,7 @@ import com.maek0s.saveideas.application.sync.UpdateRequired
 import com.maek0s.saveideas.application.sync.pendingChanges
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.asDraft
@@ -25,6 +26,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -46,6 +48,8 @@ private const val MINUTE = 60_000L
 class NotebookSyncTest {
     private class Repository(private val memory: IdeaRepository = MemoryRepository()) : IdeaRepository by memory {
         var unreadable = false
+        var writing: suspend () -> Unit = {}
+        override suspend fun replace(contents: NotebookContents) { writing(); memory.replace(contents) }
         override suspend fun load(): NotebookContents {
             check(!unreadable) { "Formato de cuaderno incompatible." }
             return memory.load()
@@ -58,7 +62,8 @@ class NotebookSyncTest {
         val requests get() = connection.requests
         val repository = Repository()
         val store = MemorySyncStore()
-        val notebook = IdeaNotebook(repository) { test.currentTime }
+        val removals = MemoryRemovalLog()
+        val notebook = IdeaNotebook(repository, removals) { test.currentTime }
         val sync = NotebookSync(notebook, connection, account, store, test.backgroundScope) { test.currentTime }
         val status get() = sync.status.value
 
@@ -340,6 +345,140 @@ class NotebookSyncTest {
     }
 
     @Test
+    fun aTextPutBackElsewhereIsNotLostAfterALostResponse() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(details = "") }
+        phone.syncLosingTheAnswer()
+        computer.syncNow()
+        computer.edit(id) { it.copy(details = "Detalles") }
+        computer.syncNow()
+        settle(phone, computer)
+        assertEquals(setOf("Detalles", ""), phone.ideas().map(Idea::details).toSet())
+    }
+
+    @Test
+    fun aTextWrittenAgainElsewhereIsNotLostWhenItIsRevertedHere() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(details = "Largos") }
+        phone.syncLosingTheAnswer()
+        phone.edit(id) { it.copy(details = "Detalles") }
+        computer.syncNow()
+        listOf("Otros", "Largos").forEach { details ->
+            computer.edit(id) { it.copy(details = details) }
+            computer.syncNow()
+        }
+        settle(phone, computer)
+        assertEquals(setOf("Detalles", "Largos"), phone.ideas().map(Idea::details).toSet())
+    }
+
+    @Test
+    fun anIdeaRestoredElsewhereAfterALostDeletionStays() = runTest {
+        val (phone, computer) = devices("Idea")
+        val original = phone.ideas().single()
+        phone.notebook.delete(original.id)
+        phone.syncLosingTheAnswer()
+        computer.syncNow()
+        assertTrue(computer.ideas().isEmpty())
+        computer.notebook.applySync { it.copy(ideas = listOf(original)) }
+        computer.syncNow()
+        settle(phone, computer)
+        assertEquals(listOf(original), phone.ideas())
+    }
+
+    @Test
+    fun anIdeaEditedElsewhereAfterALostDeletionStays() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        computer.rename(id, "Editada")
+        phone.notebook.delete(id)
+        phone.syncLosingTheAnswer()
+        computer.syncNow()
+        settle(phone, computer)
+        assertEquals(listOf("Editada"), phone.titles())
+    }
+
+    @Test
+    fun aFailedDeletionIsStillADeletion() = runTest {
+        val (phone, computer) = devices("Idea", "Otra")
+        phone.notebook.delete(phone.ideas().first().id)
+        phone.syncOffline()
+        settle(phone, computer)
+        assertEquals(listOf("Otra"), computer.titles())
+    }
+
+    @Test
+    fun aDeletionMadeWhileTheAnswerArrivesIsNotForgotten() = runTest {
+        val phone = device()
+        val id = phone.write("Idea").id
+        phone.connection.after = { phone.notebook.delete(id) }
+        phone.syncNow()
+        assertTrue(phone.ideas().isEmpty())
+        assertTrue(server.live().isEmpty())
+        assertTrue(phone.removals.removed.isEmpty())
+    }
+
+    @Test
+    fun aRemovedItemThatExistsAgainLeavesTheLog() = runTest {
+        val (phone, _) = devices("Idea")
+        val idea = phone.ideas().single()
+        phone.notebook.delete(idea.id)
+        assertEquals(setOf(SyncKey(SyncKind.Idea, idea.id)), phone.removals.removed)
+        phone.notebook.applySync { it.copy(ideas = listOf(idea)) }
+        phone.syncNow()
+        assertTrue(phone.removals.removed.isEmpty())
+        assertEquals(1, server.live().size)
+    }
+
+    @Test
+    fun aRemovalIsLoggedBeforeTheNotebookIsWritten() = runTest {
+        val phone = device()
+        val id = phone.write("Idea").id
+        phone.repository.writing = { assertEquals(setOf(SyncKey(SyncKind.Idea, id)), phone.removals.removed) }
+        phone.notebook.delete(id)
+        assertTrue(phone.ideas().isEmpty())
+    }
+
+    @Test
+    fun aJoinedProjectThatCannotBeLoggedNeitherLoopsNorDeletes() = runTest {
+        val phone = device()
+        phone.notebook.applySync { it.copy(projects = listOf(IdeaProject("p2", "App"))) }
+        phone.syncNow()
+        val computer = device()
+        computer.removals.failing = true
+        computer.notebook.applySync { it.copy(projects = listOf(IdeaProject("p1", "App"))) }
+        computer.syncNow()
+        assertTrue(computer.status is SyncStatus.Ready)
+        assertTrue(computer.requests.size <= 3, "${computer.requests.size}")
+        assertEquals(setOf("p1", "p2"), server.live().map { it.key.id }.toSet())
+    }
+
+    @Test
+    fun joiningAProjectIsNotAReasonToStartAgain() = runTest { joinProjects("p1", "p2") }
+
+    @Test
+    fun joiningAProjectAsItArrivesIsNotAReasonToStartAgain() = runTest { joinProjects("p2", "p1") }
+
+    private suspend fun TestScope.joinProjects(first: String, second: String) {
+        val server = MemorySyncServer()
+        val phone = Device(this, server)
+        val computer = Device(this, server)
+        runCurrent()
+        listOf(phone to first, computer to second).forEach { (device, id) ->
+            device.notebook.applySync { it.copy(projects = listOf(IdeaProject(id, "App"))) }
+        }
+        phone.syncNow()
+        computer.syncNow()
+        assertEquals(listOf(0L), phone.requests.map(Request::after))
+        assertEquals(1, computer.requests.count { it.after == 0L })
+        settle(phone, computer)
+        assertEquals(1, server.live().size)
+        assertEquals(1, phone.requests.count { it.after == 0L })
+        assertEquals(1, computer.requests.count { it.after == 0L })
+    }
+
+    @Test
     fun editWhileWaitingForTheServer() = runTest {
         val phone = device()
         val id = phone.write("A").id
@@ -423,21 +562,50 @@ class NotebookSyncTest {
         phone.notebook.applySync { NotebookContents((1..10).map { idea("$it", "ñ".repeat(100_000)) }) }
         phone.syncNow()
         assertEquals(10, server.live().size)
-        val sizes = phone.requests.map { request -> request.changes.sumOf { it.data.toString().encodeToByteArray().size } }
-        assertEquals(2, sizes.size)
+        assertEquals(2, phone.requests.size)
+    }
+
+    @Test
+    fun aRequestNeverPassesOneMebibyteWithEverythingItCarries() = runTest {
+        val phone = device()
+        // The data of the hundred ideas fits by little.
+        val empty = pendingChanges(NotebookContents(listOf(idea("100"))), emptyMap()).single().data.toString().length
+        phone.notebook.applySync { NotebookContents((100..199).map { idea("$it", "x".repeat(10_485 - empty)) }) }
+        phone.syncNow()
+        assertEquals(100, server.live().size)
+        val sizes = phone.requests.map { request ->
+            val changes = request.changes.joinToString(",") {
+                """{"kind":"idea","id":"${it.key.id}","base":${it.version},"format":1,"deleted":${it.data == null},"data":${it.data}}"""
+            }
+            """{"p_changes":[$changes],"p_after":${request.after}}""".length
+        }
         assertTrue(sizes.all { it <= 1_048_576 }, "$sizes")
     }
 
     @Test
-    fun stopsAfterTwentyRoundsUntilTheNextTrigger() = runTest {
+    fun stopsAfterTwentyRoundsWithoutProgress() = runTest {
         val phone = device()
         phone.write("Idea")
         // An answer that never mentions the idea leaves it pending for ever.
         phone.connection.transform = { SyncBatch(emptyList(), 0) }
         phone.syncNow()
         assertEquals(20, phone.requests.size)
-        advanceTimeBy(2_000)
+        assertEquals(SyncStatus.Offline, phone.status)
+        advanceTimeBy(MINUTE - 1)
         assertEquals(20, phone.requests.size)
+    }
+
+    @Test
+    fun goesOnSoonWhenTwentyRoundsWereNotEnough() = runTest {
+        val phone = device()
+        phone.notebook.applySync { NotebookContents((1..2_050).map { idea("$it") }) }
+        phone.syncNow()
+        assertEquals(20, phone.requests.size)
+        assertEquals(SyncStatus.Working, phone.status)
+        advanceTimeBy(5_000)
+        assertEquals(21, phone.requests.size)
+        assertEquals(2_050, server.live().size)
+        assertTrue(phone.status is SyncStatus.Ready)
     }
 
     // The account
@@ -551,6 +719,61 @@ class NotebookSyncTest {
         signingOut.join()
         assertEquals(listOf("Idea"), phone.titles())
         assertEquals(SyncStatus.SignedOut, phone.status)
+    }
+
+    @Test
+    fun signingOutAsTheAppOpensStartsNothing() = runTest {
+        val phone = Device(this, server)
+        phone.sync.setVisible(true)
+        phone.account.signingOut = { awaitCancellation() }
+        // Before the engine has heard of the account.
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { phone.sync.signOut() }
+        advanceTimeBy(2 * MINUTE)
+        assertEquals(SyncStatus.SignedOut, phone.status)
+        assertTrue(phone.requests.isEmpty())
+    }
+
+    @Test
+    fun signingOutAndInAgainDiscardsTheRunningRequest() = runTest {
+        val phone = device()
+        phone.write("Idea")
+        val answer = CompletableDeferred<Unit>()
+        phone.connection.after = { withContext(NonCancellable) { answer.await() } }
+        phone.connection.transform = { batch ->
+            val strange = pendingChanges(NotebookContents(listOf(idea("strange"))), emptyMap()).single()
+            batch.copy(items = batch.items + strange)
+        }
+        phone.syncNow()
+        phone.sync.signOut()
+        phone.sync.signIn()
+        runCurrent()
+        assertEquals(1, phone.connection.mostRunning)
+        // Only the answer that was already on its way is strange.
+        val strange = phone.connection.transform
+        phone.connection.transform = { batch -> phone.connection.transform = { it }; strange(batch) }
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("Idea"), phone.titles())
+        assertEquals(1, server.live().size)
+        assertEquals(1, phone.connection.mostRunning)
+        assertEquals(SyncStatus.Ready(currentTime), phone.status)
+    }
+
+    @Test
+    fun signingInWhileAnAnswerIsBeingSavedSynchronizesAtOnce() = runTest {
+        val (phone, computer) = devices("Idea")
+        computer.write("PC")
+        computer.syncNow()
+        val written = CompletableDeferred<Unit>()
+        phone.repository.writing = { withContext(NonCancellable) { written.await() } }
+        phone.syncNow()
+        phone.account.next = "eva"
+        launch { phone.sync.signIn() }
+        runCurrent()
+        written.complete(Unit)
+        runCurrent()
+        // Asking for the confirmation is what the first attempt with another account does.
+        assertTrue(phone.sync.confirmAccount.value)
     }
 
     @Test

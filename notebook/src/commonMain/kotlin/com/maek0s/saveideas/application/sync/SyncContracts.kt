@@ -44,12 +44,21 @@ data class SyncState(
 )
 
 interface SyncStore {
-    /** Null when there is none, it is damaged or its notebook no longer exists. */
+    /** Null when there is none or it is damaged. */
     suspend fun load(): SyncState?
     suspend fun save(state: SyncState)
 
     /** Keeps a copy of the notebook before it is first merged with an account. */
     suspend fun backUp(contents: NotebookContents)
+}
+
+/**
+ * What was removed from the notebook and other devices may still have. Only this proves a deletion: an item can also
+ * be missing because the notebook was lost or an older copy was restored.
+ */
+interface RemovalLog {
+    suspend fun load(): Set<SyncKey>
+    suspend fun save(removed: Set<SyncKey>)
 }
 
 sealed interface SyncStatus {
