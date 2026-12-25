@@ -104,8 +104,10 @@ class IdeaNotebook(
         val proposalsByIdea = proposals.groupBy(Proposal::ideaId)
         val now = timestamp()
         val ideas = stored.ideas.map { idea ->
-            val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty())
-            if (accepted == null) idea else idea.copy(completion = IdeaCompletion(now, accepted.url), remindAt = null)
+            val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty()) ?: return@map idea
+            // GitHub sets mergedAt: with this clock behind, reopening could look earlier than the acceptance it undoes.
+            val completedAt = maxOf(now, accepted.mergedAt ?: now)
+            idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null)
         }
         if (ideas == stored.ideas) stored else stored.copy(ideas = ideas).also { store(it) }
     }
@@ -114,8 +116,12 @@ class IdeaNotebook(
     suspend fun reopen(id: String): NotebookContents = update { contents ->
         val now = timestamp()
         contents.copy(
-            ideas = contents.ideas.map {
-                if (it.id == id && it.completion != null) it.copy(completion = null, reopenedAt = now) else it
+            ideas = contents.ideas.map { idea ->
+                val completion = idea.completion
+                // Never before the completion, or the proposal that completed the idea would complete it again.
+                if (idea.id == id && completion != null) {
+                    idea.copy(completion = null, reopenedAt = maxOf(now, completion.completedAt))
+                } else idea
             },
         )
     }

@@ -157,6 +157,24 @@ class ProposalCheckTest {
     }
 
     @Test
+    fun doesNotCompleteAReopenedIdeaAgainWhenThePhoneClockIsBehind() = runTest {
+        val mergedAt = 1_000_000L
+        var clock = mergedAt - 120_000L
+        val notebook = notebook(idea("a")) { clock }
+
+        val completed = notebook.completeAccepted(listOf(accepted("a", mergedAt)))
+        assertEquals(IdeaCompletion(mergedAt, url(1)), completed.ideas.single().completion)
+        clock += 1_000L
+        val reopened = notebook.reopen("a")
+        assertNull(reopened.ideas.single().completion)
+
+        assertEquals(reopened, notebook.completeAccepted(listOf(accepted("a", mergedAt))))
+
+        val later = listOf(accepted("a", mergedAt), accepted("a", mergedAt + 1, 2))
+        assertEquals(IdeaCompletion(mergedAt + 1, url(2)), notebook.completeAccepted(later).ideas.single().completion)
+    }
+
+    @Test
     fun doesNotUseAProposalFromAnEarlierSend() = runTest {
         val notebook = notebook(idea("a"), idea("b").copy(unconfirmedSendAt = 300L))
         val before = notebook.load()

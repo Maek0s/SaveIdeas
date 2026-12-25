@@ -50,7 +50,7 @@ Una idea enviada se completa cuando has aceptado una propuesta suya después del
 2. En SaveIdeas, abre una idea, pulsa **Conexión** y pega el token en **GitHub (opcional)**.
 3. En las instrucciones de tu tarea de Claude, añade esta norma: «En la descripción de cada propuesta de cambios, escribe `[idea:<ID>]` en una línea propia, con el ID de la idea que has recibido».
 
-SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en la lista y puedes completarla a mano.
+SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en la lista y puedes completarla a mano. Haz lo mismo con las ideas enviadas que no vayan a tener una propuesta con esa línea, como un proyecto nuevo: mientras están pendientes, cada consulta tiene que leer más repositorios.
 
 El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Conexión**. Si el token caduca o lo eliminas en GitHub, la lista te avisa en la siguiente consulta.
 
