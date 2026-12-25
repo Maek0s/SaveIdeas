@@ -16,8 +16,8 @@ SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece
 
 | Plataforma | Descarga |
 | --- | --- |
-| Android | [APK de pruebas v1.1.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.1.0/SaveIdeas-v1.1.0-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
-| Windows | [Instalador MSI v1.1.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.1.0/SaveIdeas-v1.1.0-Windows-x64.msi) para Windows x64, con Java incluido |
+| Android | [APK de pruebas v1.2.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.2.0/SaveIdeas-v1.2.0-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
+| Windows | [Instalador MSI v1.2.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.2.0/SaveIdeas-v1.2.0-Windows-x64.msi) para Windows x64, con Java incluido |
 
 [Ver las notas de versión y todas las descargas](https://github.com/Maek0s/SaveIdeas/releases).
 
@@ -35,14 +35,14 @@ macOS sigue previsto para una fase posterior.
 - **Recuérdala más tarde.** En el editor o el widget, pulsa **Recordar en…** para recibir un aviso con el plazo por defecto (1 día al empezar). Con **Otro plazo** eliges entre 30 minutos y 1 mes, y puedes guardar el plazo elegido como nuevo valor por defecto. En Android el aviso llega aunque la app esté cerrada; en Windows, mientras SaveIdeas está abierto.
 - **Organiza.** Desde **Administrar categorías** puedes crear, renombrar y eliminar categorías reutilizables. Al eliminar una, SaveIdeas retira esa asignación de las ideas asociadas.
 - **Encuentra.** Busca por título o contenido, usa **Categorías** para filtrar y marca con una estrella las ideas que quieras tener a mano.
-- **Completa.** Abre una idea terminada y pulsa **Completar idea**: se quita su recordatorio y pasa a **Completadas**, al final de la lista. Para recuperarla, ábrela y pulsa **Volver a ideas**. Funciona en Android y Windows; todavía no está en la versión 1.1.0.
+- **Completa.** Abre una idea terminada y pulsa **Completar idea**: se quita su recordatorio y pasa a **Completadas**, al final de la lista. Para recuperarla, ábrela y pulsa **Volver a ideas**. Funciona en Android y Windows.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir, elegir o crear su proyecto y guardar directamente en el cuaderno.
 - **Envía a desarrollo.** En Android, pulsa **Enviar a desarrollo** en una idea para que Claude empiece a trabajar en ella en la nube. Después, la lista la marca como **En desarrollo** y **Ver en Claude** abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Conexión**.
-- **Se completan solas.** En Android, las ideas enviadas a desarrollo pueden pasar a **Completadas** cuando aceptas sus cambios en GitHub. Es opcional y [se configura una vez](#completar-ideas-desde-github); todavía no está en la versión 1.1.0.
+- **Se completan solas.** En Android, las ideas enviadas a desarrollo pueden pasar a **Completadas** cuando aceptas sus cambios en GitHub. Es opcional y [se configura una vez](#completar-ideas-desde-github).
 
 ## Completar ideas desde GitHub
 
-Solo ocurre en Android y todavía no está en la versión 1.1.0. Mientras tengas alguna idea enviada sin completar, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) al abrir la app o volver a ella, como mucho una vez cada 5 minutos, y también al guardar el token. Solo mira los repositorios que son tuyos, no los de organizaciones ni los que otras personas comparten contigo.
+Solo ocurre en Android. Mientras tengas alguna idea enviada sin completar, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) al abrir la app o volver a ella, como mucho una vez cada 5 minutos, y también al guardar el token. Solo mira los repositorios que son tuyos, no los de organizaciones ni los que otras personas comparten contigo.
 
 Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
 
