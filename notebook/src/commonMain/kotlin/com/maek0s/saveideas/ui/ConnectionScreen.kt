@@ -7,6 +7,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,9 +36,12 @@ internal suspend fun connectionIssue(fallback: String, change: suspend () -> Uni
     fallback
 }
 
-/** Runs one change of the saved keys at a time, so no part of the screen is used while another is saving. */
+/**
+ * Runs one change of the saved keys at a time, so no part of the screen is used while another is saving.
+ * [onStart] is called whenever one starts.
+ */
 @Stable
-internal class ConnectionChanges(private val scope: CoroutineScope) {
+internal class ConnectionChanges(private val scope: CoroutineScope, private val onStart: () -> Unit) {
     var working by mutableStateOf(false)
         private set
 
@@ -41,6 +49,7 @@ internal class ConnectionChanges(private val scope: CoroutineScope) {
     fun run(fallback: String, change: suspend () -> Unit, onResult: (issue: String?) -> Unit) {
         if (working) return
         working = true
+        onStart()
         scope.launch {
             try {
                 onResult(connectionIssue(fallback, change))
@@ -50,6 +59,37 @@ internal class ConnectionChanges(private val scope: CoroutineScope) {
         }
     }
 }
+
+/**
+ * A place, set with [modifier], that takes the focus from a text field so its keyboard closes. Tab goes on from there
+ * and never stops at it. The focus is moved and not cleared, because Android 8 and earlier would give it back to the
+ * first field.
+ */
+@Stable
+private class FocusRest {
+    private val requester = FocusRequester()
+    private var focusable by mutableStateOf(false)
+    private var focused = false
+
+    val modifier = Modifier
+        .focusRequester(requester)
+        .onFocusChanged {
+            // Taking the focus from a field also reports a moment without it, which must not count as leaving.
+            if (focused && !it.isFocused) focusable = false
+            focused = it.isFocused
+        }
+        .focusProperties { canFocus = focusable }
+        .focusTarget()
+
+    fun takeFocus() {
+        focusable = true
+        requester.requestFocus()
+    }
+}
+
+/** Shown after saving the connection when the typed [token] is still to be saved; null when nothing would be lost. */
+internal fun unsavedTokenNotice(token: String): String? =
+    if (token.isBlank()) null else "Conexión guardada. Falta guardar el token."
 
 /** What Back does in the connection screen. */
 internal enum class BackStep { Wait, KeepConnection, KeepToken, Close }
@@ -80,9 +120,17 @@ internal fun ConnectionScreen(
     // Not saveable, so Android never stores the typed keys with the screen state.
     var key by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
-    val changes = remember(scope) { ConnectionChanges(scope) }
-    val working = changes.working
     var issue by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val rest = remember { FocusRest() }
+    val changes = remember(scope) {
+        ConnectionChanges(scope) {
+            notice = null
+            // A field that kept the focus would open the keyboard again after the change, on top of its result.
+            rest.takeFocus()
+        }
+    }
+    val working = changes.working
     var deleting by rememberSaveable { mutableStateOf(false) }
     var deletingToken by rememberSaveable { mutableStateOf(false) }
 
@@ -103,7 +151,7 @@ internal fun ConnectionScreen(
     val scroll = key(deleting) { rememberScrollState() }
     handleBack(true, goBack)
     NotebookScreen(if (deleting) "¿Borrar la conexión?" else "Conexión", goBack, backEnabled = !working) {
-        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().imePadding().then(rest.modifier), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 700.dp).fillMaxWidth().verticalScroll(scroll)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (deleting) {
@@ -116,7 +164,7 @@ internal fun ConnectionScreen(
                         )
                         NotebookField(
                             value = address,
-                            onValueChange = { address = it; issue = null },
+                            onValueChange = { address = it; issue = null; notice = null },
                             label = "Dirección",
                             placeholder = "",
                             modifier = Modifier.fillMaxWidth(),
@@ -125,7 +173,7 @@ internal fun ConnectionScreen(
                         )
                         NotebookField(
                             value = key,
-                            onValueChange = { key = it; issue = null },
+                            onValueChange = { key = it; issue = null; notice = null },
                             label = "Clave",
                             placeholder = "",
                             modifier = Modifier.fillMaxWidth(),
@@ -138,6 +186,7 @@ internal fun ConnectionScreen(
                     issue?.let {
                         NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.danger)
                     }
+                    notice?.let { NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (deleting) {
                             NotebookButton("Cancelar", goBack, enabled = !working, style = ActionStyle.Secondary)
@@ -150,11 +199,14 @@ internal fun ConnectionScreen(
                             }, enabled = !working, style = ActionStyle.Destructive, icon = Glyph.Trash)
                         } else {
                             NotebookButton("Guardar conexión", {
-                                change("No se pudo guardar la conexión. Vuelve a intentarlo.", { settings.save(address, key) }, onClose)
+                                change("No se pudo guardar la conexión. Vuelve a intentarlo.", { settings.save(address, key) }) {
+                                    notice = unsavedTokenNotice(token)
+                                    if (notice == null) onClose() else key = ""
+                                }
                             }, enabled = !working)
                             if (savedAddress != null) {
                                 NotebookButton(
-                                    "Borrar conexión", { issue = null; deleting = true },
+                                    "Borrar conexión", { issue = null; notice = null; deleting = true },
                                     enabled = !working, style = ActionStyle.Destructive, icon = Glyph.Trash,
                                 )
                             }
@@ -166,7 +218,7 @@ internal fun ConnectionScreen(
                         Spacer(Modifier.height(4.dp))
                         GitHubConnection(
                             proposals, changes,
-                            token = token, onTokenChange = { token = it },
+                            token = token, onTokenChange = { token = it; notice = null },
                             deleting = deletingToken, onDeletingChange = { deletingToken = it },
                         )
                     }

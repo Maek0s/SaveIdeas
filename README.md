@@ -42,7 +42,9 @@ macOS sigue previsto para una fase posterior.
 
 ## Completar ideas desde GitHub
 
-Solo ocurre en Android y todavía no está en la versión 1.1.0. Al abrir la app o volver a ella, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) de tus repositorios, como mucho una vez cada 5 minutos. Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
+Solo ocurre en Android y todavía no está en la versión 1.1.0. Mientras tengas alguna idea enviada sin completar, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) al abrir la app o volver a ella, como mucho una vez cada 5 minutos, y también al guardar el token. Solo mira los repositorios que son tuyos, no los de organizaciones ni los que otras personas comparten contigo.
+
+Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
 
 1. En GitHub, abre **Settings → Developer settings → Personal access tokens → Fine-grained tokens** y crea un [token de acceso detallado](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). Elige **All repositories** y un único permiso: **Pull requests**, de lectura. GitHub añade **Metadata**, también de lectura.
 2. En SaveIdeas, abre una idea, pulsa **Conexión** y pega el token en **GitHub (opcional)**.
@@ -50,7 +52,7 @@ Solo ocurre en Android y todavía no está en la versión 1.1.0. Al abrir la app
 
 SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en la lista y puedes completarla a mano.
 
-El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Conexión**. Cuando el token caduca o lo eliminas en GitHub, la lista te avisa para que lo cambies.
+El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Conexión**. Si el token caduca o lo eliminas en GitHub, la lista te avisa en la siguiente consulta.
 
 ## Ideas de ejemplo
 
@@ -76,7 +78,7 @@ SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno.
 SaveIdeas solo usa internet en Android y para dos cosas:
 
 - **Enviar a desarrollo** manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas.
-- **Completar ideas desde GitHub**, si guardas un token, lee tus propuestas de cambios. No envía a GitHub nada de tus ideas.
+- **Completar ideas desde GitHub**, si guardas un token, lee la lista de tus repositorios y sus propuestas de cambios. No envía a GitHub nada de tus ideas.
 
 La clave de Claude y el token de GitHub se guardan cifrados en el móvil, cada uno por separado.
 

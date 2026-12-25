@@ -48,14 +48,24 @@ class ConnectionScreenTest {
     }
 
     @Test
+    fun savingTheConnectionDoesNotDropATypedToken() {
+        for (nothingTyped in listOf("", "  ")) assertNull(unsavedTokenNotice(nothingTyped))
+        assertEquals("Conexión guardada. Falta guardar el token.", unsavedTokenNotice("github_pat_prueba"))
+        // It would not be accepted, but it was typed.
+        assertEquals("Conexión guardada. Falta guardar el token.", unsavedTokenNotice("otra cosa"))
+    }
+
+    @Test
     fun makesOneChangeAtATime() = runTest {
-        val changes = ConnectionChanges(this)
+        var started = 0
+        val changes = ConnectionChanges(this) { started++ }
         val answer = CompletableDeferred<Unit>()
         val results = mutableListOf<String?>()
 
         changes.run("No se pudo.", { answer.await() }) { results += it }
         assertTrue(changes.working)
         changes.run("No se pudo.", { error("must not start") }) { results += "second" }
+        assertEquals(1, started)
         runCurrent()
         assertTrue(changes.working)
         assertEquals(emptyList(), results)
@@ -68,7 +78,8 @@ class ConnectionScreenTest {
 
     @Test
     fun canBeUsedAgainAfterAFailedChange() = runTest {
-        val changes = ConnectionChanges(this)
+        var started = 0
+        val changes = ConnectionChanges(this) { started++ }
         val results = mutableListOf<String?>()
 
         changes.run("No se pudo.", { throw IllegalStateException("detalle interno") }) { results += it }
@@ -78,5 +89,6 @@ class ConnectionScreenTest {
         runCurrent()
         assertFalse(changes.working)
         assertEquals(listOf<String?>("No se pudo.", "Revisa el token."), results)
+        assertEquals(2, started)
     }
 }
