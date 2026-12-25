@@ -2,6 +2,7 @@ package com.maek0s.saveideas.application
 
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
+import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.IdeaSubmission
@@ -49,7 +50,8 @@ class IdeaNotebook(
             // A past reminder coming back from an editor that was open while it fired must not fire again;
             // one that is still pending in storage (not delivered yet) is kept.
             val stored = contents.ideas.find { it.id == id }
-            val remindAt = draft.remindAt?.takeIf { it > now || it == stored?.remindAt }
+            // A completed idea has no reminder, even if the editor was opened before it was completed.
+            val remindAt = draft.remindAt?.takeIf { stored?.completion == null && (it > now || it == stored?.remindAt) }
             val ideas = if (id == null) {
                 contents.ideas + Idea(
                     id = Uuid.random().toString(),
@@ -78,6 +80,29 @@ class IdeaNotebook(
     /** Marks the reminders of [ids] as delivered; ideas that no longer exist are ignored. */
     suspend fun completeReminders(ids: Collection<String>): NotebookContents = update { contents ->
         contents.copy(ideas = contents.ideas.map { if (it.id in ids) it.copy(remindAt = null) else it })
+    }
+
+    /**
+     * Sets the idea apart as done and drops its reminder, without counting it as an edit; an idea that is
+     * already completed or no longer exists is left as it is.
+     */
+    suspend fun complete(id: String): NotebookContents = update { contents ->
+        val completion = IdeaCompletion(timestamp())
+        contents.copy(
+            ideas = contents.ideas.map {
+                if (it.id == id && it.completion == null) it.copy(completion = completion, remindAt = null) else it
+            },
+        )
+    }
+
+    /** Takes a completed idea back, without counting it as an edit; other ideas are left as they are. */
+    suspend fun reopen(id: String): NotebookContents = update { contents ->
+        val now = timestamp()
+        contents.copy(
+            ideas = contents.ideas.map {
+                if (it.id == id && it.completion != null) it.copy(completion = null, reopenedAt = now) else it
+            },
+        )
     }
 
     /** Keeps where the idea was sent without counting it as an edit; ideas that no longer exist are ignored. */

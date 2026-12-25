@@ -31,14 +31,17 @@ class IdeaDevelopment(
     /** Pending and failed deliveries by idea id; a delivered idea leaves the map. */
     val deliveries = state.asStateFlow()
 
-    /** Without [confirmed], an idea that Claude has or may have received is not sent again. */
+    /**
+     * Completed ideas are not sent. Without [confirmed], an idea that Claude has or may have received is not
+     * sent again.
+     */
     fun send(ideaId: String, confirmed: Boolean = false) {
         // Claimed before reading the notebook, so the result of an earlier send is already stored there.
         val previous = state.getAndUpdate { it + (ideaId to Delivery.Sending) }[ideaId]
         if (previous == Delivery.Sending) return
         val contents = notebook.contents.value
         val idea = contents?.ideas?.find { it.id == ideaId }
-        if (idea == null || !confirmed && (idea.mayHaveArrived() || previous.mayHaveArrived())) {
+        if (idea == null || idea.completion != null || !confirmed && (idea.mayHaveArrived() || previous.mayHaveArrived())) {
             state.update { if (previous == null) it - ideaId else it + (ideaId to previous) }
             return
         }

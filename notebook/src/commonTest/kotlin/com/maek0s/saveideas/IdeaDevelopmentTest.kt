@@ -334,6 +334,24 @@ class IdeaDevelopmentTest {
     }
 
     @Test
+    fun doesNotSendACompletedIdea() = runTest {
+        val notebook = notebook()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; throw SendRejected(SendFailure.Offline) }, NoSettings, this)
+        development.send(idea.id)
+        runCurrent()
+        val completed = notebook.complete(idea.id)
+
+        development.send(idea.id, confirmed = true)
+        runCurrent()
+
+        assertEquals(1, calls)
+        assertEquals(completed, notebook.load())
+        assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.Offline)), development.deliveries.value)
+    }
+
+    @Test
     fun treatsAnUnexpectedErrorAsUnknown() = runTest {
         val notebook = notebook()
         val idea = notebook.save(IdeaDraft("Luz", ""), null).single()

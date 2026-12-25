@@ -3,6 +3,8 @@ package com.maek0s.saveideas
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.IdeaRepository
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.InvalidCategoryName
@@ -18,6 +20,7 @@ import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -56,7 +59,7 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val file = directory / "notebook.json"
-        val original = """{"schema":5,"ideas":[]}"""
+        val original = """{"schema":6,"ideas":[]}"""
         disk.createDirectories(directory)
         disk.write(file) { writeUtf8(original) }
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk))
@@ -207,8 +210,8 @@ class NotebookTest {
     }
 
     @Test
-    fun opensEarlierFormatsAndRewritesThemAsFormatFour() = runTest {
-        for (schema in 1..3) {
+    fun opensEarlierFormatsAndRewritesThemAsFormatFive() = runTest {
+        for (schema in 1..4) {
             val disk = FakeFileSystem()
             val directory = "/notebook".toPath()
             val file = directory / "notebook.json"
@@ -219,10 +222,95 @@ class NotebookTest {
             val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 30L }
             assertEquals(null, notebook.load().ideas.single().submission)
             assertEquals(null, notebook.load().ideas.single().unconfirmedSendAt)
+            assertEquals(null, notebook.load().ideas.single().completion)
+            assertEquals(null, notebook.load().ideas.single().reopenedAt)
             notebook.toggleFavorite("a")
-            assertTrue(disk.read(file) { readUtf8() }.startsWith("""{"schema":4,"""))
+            assertTrue(disk.read(file) { readUtf8() }.startsWith("""{"schema":5,"""))
             assertEquals("Luz", notebook.load().ideas.single().title)
         }
+    }
+
+    @Test
+    fun completesAnIdeaAndRemovesItsReminder() = runTest {
+        val disk = FakeFileSystem()
+        val directory = "/notebook".toPath()
+        var clock = 10L
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).single()
+        clock = 20L
+        val completed = idea.copy(completion = IdeaCompletion(20L), remindAt = null)
+        assertEquals(listOf(completed), notebook.complete(idea.id).ideas)
+        assertEquals(listOf(completed), IdeaNotebook(JsonIdeaRepository(directory, disk)).load().ideas)
+
+        clock = 30L
+        // An editor opened before the idea was completed still holds the old reminder.
+        val edited = notebook.save(IdeaDraft("Luz de otoño", "", remindAt = 100L), idea.id).single()
+        assertEquals(IdeaCompletion(20L), edited.completion)
+        assertNull(edited.remindAt)
+        assertEquals(listOf(edited), IdeaNotebook(JsonIdeaRepository(directory, disk)).load().ideas)
+    }
+
+    @Test
+    fun reopeningRemembersWhen() = runTest {
+        val disk = FakeFileSystem()
+        val directory = "/notebook".toPath()
+        var clock = 10L
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).single()
+        clock = 20L
+        notebook.complete(idea.id)
+        clock = 30L
+        val reopened = idea.copy(remindAt = null, reopenedAt = 30L)
+        assertEquals(listOf(reopened), notebook.reopen(idea.id).ideas)
+        clock = 40L
+        assertEquals(listOf(reopened), notebook.reopen(idea.id).ideas)
+        assertEquals(listOf(reopened), IdeaNotebook(JsonIdeaRepository(directory, disk)).load().ideas)
+    }
+
+    @Test
+    fun completingTwiceKeepsTheFirstDate() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        clock = 20L
+        notebook.complete(idea.id)
+        clock = 30L
+        assertEquals(IdeaCompletion(20L), notebook.complete(idea.id).ideas.single().completion)
+    }
+
+    @Test
+    fun ignoresMissingIdeasWhenCompletingOrReopening() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository()) { 10L }
+        notebook.save(IdeaDraft("Luz", ""), null)
+        val before = notebook.load()
+        assertEquals(before, notebook.complete("missing"))
+        assertEquals(before, notebook.reopen("missing"))
+    }
+
+    @Test
+    fun listsCompletedIdeasApart() {
+        fun idea(id: String, updatedAt: Long, completedAt: Long? = null) = Idea(
+            id = id, title = "Luz $id", details = "", favorite = false, createdAt = 1L, updatedAt = updatedAt,
+            completion = completedAt?.let { IdeaCompletion(it) },
+        )
+        val open = idea("abierta", 10L)
+        val first = idea("primera", 30L, completedAt = 40L)
+        val last = idea("ultima", 20L, completedAt = 50L).copy(favorite = true, categoryIds = listOf("c"), projectId = "p")
+        val ideas = listOf(open, first, last)
+
+        assertEquals(listOf(open), filterIdeas(ideas, "", favoritesOnly = false))
+        assertEquals(listOf(last, first), filterIdeas(ideas, "", favoritesOnly = false, completed = true))
+        assertEquals(listOf(first), filterIdeas(ideas, "primera", favoritesOnly = false, completed = true))
+        assertEquals(listOf(last), filterIdeas(ideas, "", favoritesOnly = true, completed = true))
+        assertEquals(listOf(last), filterIdeas(ideas, "", favoritesOnly = false, categoryId = "c", completed = true))
+        assertEquals(
+            listOf(last),
+            filterIdeas(ideas, "", favoritesOnly = false, project = ProjectFilter.Only("p"), completed = true),
+        )
+        assertEquals(
+            listOf(first),
+            filterIdeas(ideas, "", favoritesOnly = false, project = ProjectFilter.Unassigned, completed = true),
+        )
     }
 
     @Test

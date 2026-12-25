@@ -7,6 +7,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class IdeaSubmission(val conversationUrl: String, val sentAt: Long)
 
+/** When an idea was finished and, if a proposal finished it, where that proposal is. */
+@Serializable
+data class IdeaCompletion(val completedAt: Long, val proposalUrl: String? = null)
+
 @Serializable
 data class Idea(
     val id: String,
@@ -22,6 +26,10 @@ data class Idea(
     val submission: IdeaSubmission? = null,
     /** Epoch millis when a send started whose result is not known; null otherwise. */
     val unconfirmedSendAt: Long? = null,
+    /** Null while the idea is still pending. */
+    val completion: IdeaCompletion? = null,
+    /** Epoch millis when a completed idea was last taken back; null if it never was. */
+    val reopenedAt: Long? = null,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )
@@ -59,9 +67,11 @@ fun filterIdeas(
     favoritesOnly: Boolean,
     categoryId: String? = null,
     project: ProjectFilter = ProjectFilter.All,
+    completed: Boolean = false,
 ): List<Idea> {
     val terms = query.searchKey().split(Regex("\\s+")).filter(String::isNotEmpty)
     return ideas.asSequence()
+        .filter { (it.completion != null) == completed }
         .filter { !favoritesOnly || it.favorite }
         .filter { categoryId == null || categoryId in it.categoryIds }
         .filter { idea ->
@@ -76,6 +86,6 @@ fun filterIdeas(
             val searchable = "${idea.title} ${idea.details}".searchKey()
             terms.all(searchable::contains)
         }
-        .sortedByDescending(Idea::updatedAt)
+        .sortedByDescending { it.completion?.completedAt ?: it.updatedAt }
         .toList()
 }
