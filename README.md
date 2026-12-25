@@ -36,6 +36,7 @@ macOS sigue previsto para una fase posterior.
 - **Organiza.** Desde **Administrar categorías** puedes crear, renombrar y eliminar categorías reutilizables. Al eliminar una, SaveIdeas retira esa asignación de las ideas asociadas.
 - **Encuentra.** Busca por título o contenido, usa **Categorías** para filtrar y marca con una estrella las ideas que quieras tener a mano.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir, elegir o crear su proyecto y guardar directamente en el cuaderno.
+- **Envía a desarrollo.** En Android, pulsa **Enviar a desarrollo** en una idea para que Claude empiece a trabajar en ella en la nube. Después, la lista la marca como **En desarrollo** y **Ver en Claude** abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Conexión**. Todavía no está incluido en la versión 1.0.6.
 
 ## Ideas de ejemplo
 
@@ -58,6 +59,8 @@ SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno.
 | Android | Almacenamiento privado de la aplicación |
 | Windows | `%LOCALAPPDATA%\SaveIdeas\notebook.json` |
 
+Solo **Enviar a desarrollo** usa internet: manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas. La clave de la conexión se guarda cifrada en el móvil.
+
 ## Compilar y ejecutar
 
 Usa **JDK 21**. Para Android, instala **Android SDK Platform 36** y deja que Android Studio configure la ruta del SDK o define `ANDROID_HOME`. El repositorio incluye el Gradle Wrapper.
@@ -71,6 +74,9 @@ cd SaveIdeas
 
 # Ejecutar las pruebas compartidas
 .\gradlew.bat :notebook:desktopTest
+
+# Ejecutar las pruebas de Android
+.\gradlew.bat :androidApp:testDebugUnitTest
 
 # Generar el APK de pruebas
 .\gradlew.bat :androidApp:assembleDebug
@@ -86,8 +92,9 @@ El APK se genera en `androidApp/build/outputs/apk/debug/` y el MSI en `notebook/
 | Ruta | Responsabilidad |
 | --- | --- |
 | [`notebook/src/commonMain`](notebook/src/commonMain) | Dominio, casos de uso, almacenamiento JSON e interfaz compartida con Kotlin y Compose Multiplatform |
-| [`androidApp`](androidApp) | Actividades Android con Jetpack Compose y widget de pantalla de inicio |
+| [`androidApp`](androidApp) | Actividades Android con Jetpack Compose, widget de pantalla de inicio y envío de ideas a Claude |
 | [`notebook/src/desktopMain`](notebook/src/desktopMain) | Entrada y empaquetado para Windows con Compose Desktop |
 | [`notebook/src/commonTest`](notebook/src/commonTest) | Pruebas de persistencia, compatibilidad de datos, búsqueda y categorías |
+| [`androidApp/src/test`](androidApp/src/test) | Pruebas de la conexión con Claude y del envío |
 
-El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` define el contrato de una futura integración con IA.
+El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` es el contrato del envío y su implementación está en `androidApp`.
