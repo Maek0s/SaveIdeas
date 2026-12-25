@@ -8,3 +8,5 @@ release/
 *.keystore
 *.jks
 /AGENTS.md
+supabase/tests/node_modules/
+sync.properties
