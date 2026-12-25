@@ -4,7 +4,6 @@ import android.app.Application
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.ProposalCheck
-import com.maek0s.saveideas.application.sync.NotebookSync
 import com.maek0s.saveideas.claude.CLAUDE_KEY_ALIAS
 import com.maek0s.saveideas.claude.ClaudeConnection
 import com.maek0s.saveideas.claude.ClaudeRoutine
@@ -26,6 +25,7 @@ import com.maek0s.saveideas.sync.AppVisibility
 import com.maek0s.saveideas.sync.AuthCallback
 import com.maek0s.saveideas.sync.KeystoreVault
 import com.maek0s.saveideas.sync.openBrowser
+import com.maek0s.saveideas.ui.SyncAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,11 +54,14 @@ class SaveIdeasApplication : Application() {
     }
     private val browser by lazy { AndroidBrowser(::openBrowser) }
 
-    private val startedSync = MutableStateFlow<NotebookSync?>(null)
+    private val startedSync = MutableStateFlow<SyncAccess?>(null)
 
-    /** Null until the stored session is read, just after the app starts, and always in the builds without synchronization. */
-    val sync: StateFlow<NotebookSync?> = startedSync.asStateFlow()
-    private val authCallback by lazy { AuthCallback(browser, scope) { code -> sync.filterNotNull().first().finishSignIn(code) } }
+    /**
+     * The same for every screen. Null until the stored session is read, just after the app starts, and always in the
+     * builds without synchronization.
+     */
+    val sync: StateFlow<SyncAccess?> = startedSync.asStateFlow()
+    private val authCallback by lazy { AuthCallback(browser, scope) { code -> sync.filterNotNull().first().sync.finishSignIn(code) } }
 
     override fun onCreate() {
         super.onCreate()
@@ -73,7 +76,7 @@ class SaveIdeasApplication : Application() {
             scope.launch {
                 val vault = KeystoreVault(noBackupFilesDir.toOkioPath(), keystoreCipher(SYNC_KEY_ALIAS))
                 val sync = startSync(configuration, notebook, filesDir.toOkioPath(), vault, browser, scope)
-                startedSync.value = sync
+                startedSync.value = SyncAccess(sync, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
                 visibility.visible.collect(sync::setVisible)
             }
         }

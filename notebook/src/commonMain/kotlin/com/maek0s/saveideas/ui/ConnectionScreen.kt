@@ -116,9 +116,13 @@ internal fun ConnectionScreen(
     onClose: () -> Unit,
     handleBack: NotebookBackHandler,
 ) {
+    val close = {
+        sync?.leaveScreen()
+        onClose()
+    }
     if (settings == null) {
-        handleBack(true, onClose)
-        NotebookScreen("Conexión", onClose) {
+        handleBack(true, close)
+        NotebookScreen("Conexión", close) {
             ConnectionParts(rememberScrollState()) { if (sync != null) SyncSection(sync) }
         }
         return
@@ -149,7 +153,7 @@ internal fun ConnectionScreen(
             BackStep.Wait -> Unit
             BackStep.KeepConnection -> { issue = null; deleting = false }
             BackStep.KeepToken -> deletingToken = false
-            BackStep.Close -> onClose()
+            BackStep.Close -> close()
         }
     }
 
@@ -214,7 +218,7 @@ internal fun ConnectionScreen(
                     NotebookButton("Guardar conexión", {
                         change("No se pudo guardar la conexión. Vuelve a intentarlo.", { settings.save(address, key) }) {
                             notice = unsavedTokenNotice(token)
-                            if (notice == null) onClose() else key = ""
+                            if (notice == null) close() else key = ""
                         }
                     }, enabled = !working)
                     if (savedAddress != null) {

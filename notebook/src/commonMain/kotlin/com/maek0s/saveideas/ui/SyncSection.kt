@@ -71,31 +71,36 @@ internal fun otherAccountNotice(email: String): String =
     "Las ideas de este dispositivo se subirán a ${email.ifBlank { "otra cuenta" }}."
 
 /**
- * Enters and leaves the account of [sync]. It must live as long as the app is on screen and not only the connection
- * screen: the user may go back to the ideas while the browser is open.
+ * Enters and leaves the account of [sync]. There is one for every screen of the app, and its [scope], in the main
+ * thread, outlives them: Android opens a screen again when it is rotated, and the user may leave it while the browser
+ * is open.
  */
 @Stable
-internal class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
+class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
     private var attempt: Job? = null
 
     /** True while the browser is open or its answer is being checked. */
-    var signingIn by mutableStateOf(false)
+    internal var signingIn by mutableStateOf(false)
         private set
-    var signingOut by mutableStateOf(false)
+    internal var signingOut by mutableStateOf(false)
         private set
-    var issue by mutableStateOf<String?>(null)
+    internal var issue by mutableStateOf<String?>(null)
         private set
 
     /** True when the session was closed but is still stored in this device; [signOut] tries again. */
-    var sessionLeft by mutableStateOf(false)
+    internal var sessionLeft by mutableStateOf(false)
+        private set
+
+    /** True from an action of the user until its result has been read aloud. */
+    internal var awaitingResult by mutableStateOf(false)
         private set
 
     /** Also while an earlier one waits, which is cancelled: the user may have closed the browser. */
-    fun signIn() {
+    internal fun signIn() {
         attempt?.cancel()
         issue = null
-        sessionLeft = false
         signingIn = true
+        awaitingResult = true
         val next = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext.job
             try {
@@ -112,6 +117,8 @@ internal class SyncAccess(val sync: NotebookSync, private val scope: CoroutineSc
 
     private suspend fun signInIssue(): String? = try {
         sync.signIn()
+        // Its place in the device is now taken by the new one.
+        sessionLeft = false
         null
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -121,7 +128,7 @@ internal class SyncAccess(val sync: NotebookSync, private val scope: CoroutineSc
         SIGN_IN_FAILED
     }
 
-    fun signOut() {
+    internal fun signOut() {
         if (signingOut) return
         attempt?.cancel()
         attempt = null
@@ -142,27 +149,38 @@ internal class SyncAccess(val sync: NotebookSync, private val scope: CoroutineSc
         }
     }
 
-    fun acceptAccount() {
+    internal fun acceptAccount() {
+        awaitingResult = true
         scope.launch { sync.acceptAccount() }
     }
 
-    /** Shows the failure of a sign-in whose screen had closed, only once. */
-    fun showUnseenFailure() {
+    internal fun syncNow() {
+        awaitingResult = true
+        sync.syncNow()
+    }
+
+    internal fun resultRead() {
+        awaitingResult = false
+    }
+
+    /** Whether a change of the notice is read aloud. The clock and the automatic attempts change it too often. */
+    internal fun announces(status: SyncStatus): Boolean = awaitingResult || when (status) {
+        SyncStatus.SignedOut, is SyncStatus.Ready, SyncStatus.Working -> false
+        SyncStatus.Offline, SyncStatus.Expired, SyncStatus.UpdateRequired, is SyncStatus.TooLong -> true
+    }
+
+    /** Shows the failure of a sign-in finished after a restart, only once. */
+    internal fun showUnseenFailure() {
         if (!sync.signInFailed.value) return
         issue = SIGN_IN_FAILED
         sync.forgetSignInFailure()
     }
 
-    /** What was already read is not shown again. */
-    fun leaveScreen() {
+    /** The user closes the connection screen: what was already read is not shown again. */
+    internal fun leaveScreen() {
         issue = null
+        awaitingResult = false
     }
-}
-
-@Composable
-internal fun rememberSyncAccess(sync: NotebookSync?): SyncAccess? {
-    val scope = rememberCoroutineScope()
-    return remember(sync, scope) { sync?.let { SyncAccess(it, scope) } }
 }
 
 /** The synchronization part of the connection screen. */
@@ -181,7 +199,13 @@ internal fun SyncSection(access: SyncAccess) {
         }
     }
     LaunchedEffect(unseenFailure) { access.showUnseenFailure() }
-    DisposableEffect(access) { onDispose(access::leaveScreen) }
+    val settled = access.awaitingResult && !access.signingIn && status != SyncStatus.Working
+    LaunchedEffect(status, settled) {
+        if (settled) {
+            delay(NOTICE_REFRESH)
+            access.resultRead()
+        }
+    }
     val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -198,22 +222,26 @@ internal fun SyncSection(access: SyncAccess) {
         } else if (confirming) {
             NotebookText(otherAccountNotice(account.email), announced)
         } else {
-            if (account.email.isNotBlank()) NotebookText(account.email)
-            SyncNotice(status, now)
+            val read = if (access.announces(status)) announced else Modifier
+            if (account.email.isNotBlank()) NotebookText(account.email, if (access.awaitingResult) announced else Modifier)
+            val problem = status == SyncStatus.Expired || status == SyncStatus.UpdateRequired || status is SyncStatus.TooLong
+            syncNotice(status, now)?.let {
+                NotebookText(it, read, color = if (problem) notebookColors.danger else notebookColors.secondary)
+            }
         }
         access.issue?.let { NotebookText(it, announced, color = notebookColors.danger) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val enabled = !access.signingOut
-            when {
-                account != null && confirming -> NotebookButton("Continuar", access::acceptAccount, enabled = enabled)
-                account != null && status != SyncStatus.Expired ->
-                    NotebookButton("Sincronizar ahora", sync::syncNow, enabled = enabled, style = ActionStyle.Secondary)
-                access.signingIn -> {
-                    NotebookButton("Esperando al navegador…", {}, enabled = false)
-                    NotebookButton("Volver a intentar", access::signIn, enabled = enabled, style = ActionStyle.Secondary)
-                }
-                else -> NotebookButton("Entrar con Google", access::signIn, enabled = enabled)
+            val entering = account == null || !confirming && status == SyncStatus.Expired
+            if (entering && access.signingIn) NotebookButton("Esperando al navegador…", {}, announced, enabled = false)
+            // A single button that changes, so that it keeps the keyboard focus.
+            val (label, action, style) = when {
+                entering && access.signingIn -> Triple("Volver a intentar", access::signIn, ActionStyle.Secondary)
+                entering -> Triple("Entrar con Google", access::signIn, ActionStyle.Primary)
+                confirming -> Triple("Continuar", access::acceptAccount, ActionStyle.Primary)
+                else -> Triple("Sincronizar ahora", access::syncNow, ActionStyle.Secondary)
             }
+            NotebookButton(label, action, enabled = enabled, style = style)
             if (account != null) {
                 NotebookButton("Cerrar sesión", access::signOut, enabled = enabled, style = ActionStyle.Quiet)
             } else if (access.sessionLeft) {
@@ -226,15 +254,5 @@ internal fun SyncSection(access: SyncAccess) {
                 role = TextRole.Small, color = notebookColors.secondary,
             )
         }
-    }
-}
-
-@Composable
-private fun SyncNotice(status: SyncStatus, now: Long) {
-    val problem = status == SyncStatus.Expired || status == SyncStatus.UpdateRequired || status is SyncStatus.TooLong
-    // The rest changes every minute, too often to be read aloud.
-    val announced = if (problem || status == SyncStatus.Offline) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
-    syncNotice(status, now)?.let {
-        NotebookText(it, announced, color = if (problem) notebookColors.danger else notebookColors.secondary)
     }
 }

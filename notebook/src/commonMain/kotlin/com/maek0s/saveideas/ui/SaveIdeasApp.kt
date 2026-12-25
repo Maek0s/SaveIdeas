@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
-import com.maek0s.saveideas.application.sync.NotebookSync
 import com.maek0s.saveideas.application.sync.SyncStatus
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ProjectFilter
@@ -57,9 +56,8 @@ fun SaveIdeasApp(
     handleBack: NotebookBackHandler = { _, _ -> },
     development: IdeaDevelopment? = null,
     openConversation: (String) -> Unit = {},
-    sync: NotebookSync? = null,
+    sync: SyncAccess? = null,
 ) {
-    val access = rememberSyncAccess(sync)
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
     val contents by notebook.contents.collectAsState()
@@ -79,7 +77,7 @@ fun SaveIdeasApp(
     var manageProjects by rememberSaveable { mutableStateOf(false) }
     var showConnection by rememberSaveable { mutableStateOf(false) }
     val keyRejected = development?.proposals?.keyRejected?.collectAsState()?.value == true
-    val sessionExpired = sync?.status?.collectAsState()?.value == SyncStatus.Expired
+    val sessionExpired = sync?.sync?.status?.collectAsState()?.value == SyncStatus.Expired
     val ideas = contents?.ideas.orEmpty()
     var opened by rememberOpenedIdea(ideas)
     val categories = contents?.categories.orEmpty()
@@ -124,6 +122,7 @@ fun SaveIdeasApp(
             val idea = ideas.find { it.id == openIdeaId }
             if (idea != null && editorId == null) {
                 showCategories = false; manageCategories = false; showProjects = false; manageProjects = false
+                if (showConnection) sync?.leaveScreen()
                 showConnection = false
                 openEditor(idea)
             }
@@ -164,12 +163,12 @@ fun SaveIdeasApp(
                     handleBack = handleBack,
                     development = development,
                     openConversation = openConversation,
-                    sync = access,
+                    sync = sync,
                 )
             }
-            showConnection && (development != null || access != null) -> {
+            showConnection && (development != null || sync != null) -> {
                 ConnectionScreen(
-                    development?.settings, development?.proposals, access,
+                    development?.settings, development?.proposals, sync,
                     onClose = { showConnection = false },
                     handleBack = handleBack,
                 )
@@ -233,7 +232,7 @@ fun SaveIdeasApp(
                                 categoriesEnabled = contents != null && !state.busy,
                                 onCategories = { model.clearError(); showCategories = true },
                                 connectionEnabled = !state.busy,
-                                onConnection = if (access == null) null else openConnection,
+                                onConnection = if (sync == null) null else openConnection,
                             )
                             // Wraps instead of squeezing the heading, which would break its words with large text.
                             FlowRow(

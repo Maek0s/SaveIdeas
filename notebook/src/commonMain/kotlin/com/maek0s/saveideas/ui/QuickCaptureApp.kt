@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
-import com.maek0s.saveideas.application.sync.NotebookSync
 import com.maek0s.saveideas.domain.ReminderPreset
 
 /** Editor shown over the home screen from the Android widget; it can pick or create a project too. */
@@ -27,7 +26,7 @@ fun NewIdeaApp(
     onReminderChosen: () -> Unit = {},
     development: IdeaDevelopment? = null,
     openConversation: (String) -> Unit = {},
-    sync: NotebookSync? = null,
+    sync: SyncAccess? = null,
 ) {
     IdeaCreationApp(
         notebook, onFinish,
@@ -52,9 +51,8 @@ private fun IdeaCreationApp(
     onReminderChosen: () -> Unit = {},
     development: IdeaDevelopment? = null,
     openConversation: (String) -> Unit = {},
-    sync: NotebookSync? = null,
+    sync: SyncAccess? = null,
 ) {
-    val access = rememberSyncAccess(sync)
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
     val contents by notebook.contents.collectAsState()
@@ -84,7 +82,7 @@ private fun IdeaCreationApp(
             handleBack = handleBack,
             development = development,
             openConversation = openConversation,
-            sync = access,
+            sync = sync,
         )
     }
 }

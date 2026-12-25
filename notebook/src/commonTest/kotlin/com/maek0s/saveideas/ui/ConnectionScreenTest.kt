@@ -283,6 +283,51 @@ class ConnectionScreenTest {
     }
 
     @Test
+    fun anUndeletedSessionIsOnlyForgottenWhenItIsReplacedOrDeleted() = runTest {
+        val phone = Access(this, user = "ana")
+        phone.account.signingOut = { error("The stored session could not be deleted") }
+        phone.access.signOut()
+        runCurrent()
+        phone.account.user.value = null
+
+        val answer = CompletableDeferred<Unit>()
+        phone.account.signingIn = { answer.await(); error("no network") }
+        phone.access.signIn()
+        runCurrent()
+        assertTrue(phone.access.sessionLeft)
+        answer.complete(Unit)
+        runCurrent()
+        assertTrue(phone.access.sessionLeft)
+
+        phone.account.signingIn = {}
+        phone.access.signIn()
+        runCurrent()
+        assertFalse(phone.access.sessionLeft)
+    }
+
+    @Test
+    fun onlyWhatTheUserAskedForIsReadAloud() = runTest {
+        val phone = Access(this, user = "ana")
+        val ready = SyncStatus.Ready(0)
+        assertFalse(phone.access.announces(ready))
+        assertFalse(phone.access.announces(SyncStatus.Working))
+        for (problem in listOf(SyncStatus.Offline, SyncStatus.Expired, SyncStatus.UpdateRequired, SyncStatus.TooLong("X"))) {
+            assertTrue(phone.access.announces(problem))
+        }
+
+        phone.access.syncNow()
+        assertTrue(phone.access.announces(ready))
+        // From here on the text only changes with the clock.
+        phone.access.resultRead()
+        assertFalse(phone.access.announces(ready))
+
+        phone.access.signIn()
+        assertTrue(phone.access.announces(ready))
+        phone.access.leaveScreen()
+        assertFalse(phone.access.announces(ready))
+    }
+
+    @Test
     fun aFailureNobodySawIsShownOnce() = runTest {
         val phone = Access(this)
         phone.access.showUnseenFailure()

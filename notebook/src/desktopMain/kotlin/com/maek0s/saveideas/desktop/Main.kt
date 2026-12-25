@@ -18,6 +18,7 @@ import com.maek0s.saveideas.infrastructure.JsonRemovalLog
 import com.maek0s.saveideas.supabase.startSync
 import com.maek0s.saveideas.supabase.syncConfiguration
 import com.maek0s.saveideas.ui.SaveIdeasApp
+import com.maek0s.saveideas.ui.SyncAccess
 import java.awt.Dimension
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -53,6 +54,7 @@ fun main() {
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 runBlocking { startSync(it, notebook, directory, WindowsVault(dataDirectory), LoopbackBrowser(), scope) }
             }
+            val access = sync?.let { SyncAccess(it, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
             val icon = object {}.javaClass.getResourceAsStream("/saveideas.png")?.use {
                 BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap())
             }
@@ -78,7 +80,7 @@ fun main() {
                     state = windowState,
                 ) {
                     window.minimumSize = Dimension(360, 480)
-                    SaveIdeasApp(notebook, sync = sync)
+                    SaveIdeasApp(notebook, sync = access)
                 }
             }
         }

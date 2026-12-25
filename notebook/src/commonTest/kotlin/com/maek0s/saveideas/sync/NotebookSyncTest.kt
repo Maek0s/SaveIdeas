@@ -675,7 +675,7 @@ class NotebookSyncTest {
     }
 
     @Test
-    fun aSignInThatFailsWithoutItsScreenIsRemembered() = runTest {
+    fun aSignInFinishedAfterARestartRemembersItsFailure() = runTest {
         val phone = device()
         phone.sync.signOut()
         assertFalse(phone.sync.signInFailed.value)
@@ -686,26 +686,13 @@ class NotebookSyncTest {
         phone.sync.forgetSignInFailure()
         assertFalse(phone.sync.signInFailed.value)
 
-        // The screen closed during the exchange, which then failed.
-        val answer = CompletableDeferred<Unit>()
-        phone.account.signingIn = {
-            withContext(NonCancellable) { answer.await() }
-            error("no network")
-        }
-        val screen = launch { runCatching { phone.sync.signIn() } }
-        runCurrent()
-        screen.cancel()
-        answer.complete(Unit)
-        runCurrent()
-        assertTrue(phone.sync.signInFailed.value)
-
-        phone.account.signingIn = {}
+        assertFailsWith<IllegalStateException> { phone.sync.finishSignIn("code") }
         phone.sync.signIn()
         assertFalse(phone.sync.signInFailed.value)
     }
 
     @Test
-    fun aFailureItsScreenSeesOrACancellationIsNotRemembered() = runTest {
+    fun aFailureItsCallerSeesOrACancellationIsNotRemembered() = runTest {
         val phone = device()
         phone.account.signingIn = { error("no network") }
         assertFailsWith<IllegalStateException> { phone.sync.signIn() }
@@ -718,16 +705,12 @@ class NotebookSyncTest {
         assertFalse(phone.sync.signInFailed.value)
     }
 
-    /** Runs a sign-in whose screen closes before it fails, with [meanwhile] in between. */
+    /** Finishes a sign-in after a restart, which fails with [meanwhile] in between. */
     private suspend fun TestScope.failUnseen(phone: Device, meanwhile: suspend () -> Unit) {
         val answer = CompletableDeferred<Unit>()
-        phone.account.signingIn = {
-            withContext(NonCancellable) { answer.await() }
-            error("no longer valid")
-        }
-        val screen = launch { runCatching { phone.sync.signIn() } }
+        phone.account.finishing = { answer.await(); error("no longer valid") }
+        launch { runCatching { phone.sync.finishSignIn("code") } }
         runCurrent()
-        screen.cancel()
         meanwhile()
         answer.complete(Unit)
         runCurrent()
@@ -741,16 +724,6 @@ class NotebookSyncTest {
             backgroundScope.launch { phone.sync.signIn() }
             runCurrent()
         }
-        assertFalse(phone.sync.signInFailed.value)
-
-        val answer = CompletableDeferred<Unit>()
-        phone.account.finishing = { answer.await(); error("no longer valid") }
-        launch { runCatching { phone.sync.finishSignIn("code") } }
-        runCurrent()
-        backgroundScope.launch { phone.sync.signIn() }
-        runCurrent()
-        answer.complete(Unit)
-        runCurrent()
         assertFalse(phone.sync.signInFailed.value)
     }
 
