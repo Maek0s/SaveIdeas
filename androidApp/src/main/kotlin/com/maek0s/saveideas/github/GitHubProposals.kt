@@ -1,0 +1,127 @@
+package com.maek0s.saveideas.github
+
+import com.maek0s.saveideas.application.Proposal
+import com.maek0s.saveideas.application.ProposalKeyRejected
+import com.maek0s.saveideas.application.ProposalSource
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okio.Buffer
+
+private val REPOSITORY_NAME = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""")
+private val PROPOSAL_ADDRESS = Regex("""^https://github\.com/\S+$""")
+private val IDEA_MARK = Regex("""^\[idea:([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})\]$""")
+
+/** Accepting a proposal pushes to its repository in the same second; the hour allows for clocks that differ. */
+private const val PUSH_MARGIN = 3_600_000L
+
+/** A hundred proposals take about 1.6 MB. */
+private const val ANSWER_LIMIT = 10_485_760L
+
+/** Reads the change proposals of the user's own repositories; it only sends GET requests. */
+internal class GitHubProposals(
+    /** Only tests use another one. */
+    private val server: String = "https://api.github.com",
+    private val connectTimeoutMillis: Int = 15_000,
+    private val readTimeoutMillis: Int = 30_000,
+    private val key: suspend () -> String?,
+) : ProposalSource {
+    override suspend fun proposals(since: Long): List<Proposal>? = withContext(Dispatchers.IO) {
+        val key = key() ?: return@withContext null
+        val repositories = list("/user/repos?affiliation=owner&sort=pushed&direction=desc&per_page=100", key)
+            ?: throw IOException("GitHub did not list the repositories")
+        expected { recentNames(repositories, since - PUSH_MARGIN) }.flatMap { name ->
+            // A missing list means that the repository was deleted or has its proposals turned off.
+            val pulls = list("/repos/$name/pulls?state=all&sort=updated&direction=desc&per_page=100", key).orEmpty()
+            expected { pulls.flatMap(::markedProposals) }
+        }
+    }
+
+    private fun recentNames(repositories: List<JsonObject>, since: Long): List<String> = repositories
+        .filter { repository -> repository.text("pushed_at")?.let(::millis)?.let { it >= since } == true }
+        .map { repository -> requireNotNull(repository.text("full_name")?.takeIf(REPOSITORY_NAME::matches)) }
+
+    /** One for each idea that the description names on a line of its own. */
+    private fun markedProposals(pull: JsonObject): List<Proposal> = pull.text("body").orEmpty().lineSequence()
+        .mapNotNull { line -> IDEA_MARK.matchEntire(line.trim())?.groupValues?.get(1)?.lowercase() }
+        .distinct()
+        .map { ideaId ->
+            Proposal(
+                ideaId = ideaId,
+                url = requireNotNull(pull.text("html_url")?.takeIf(PROPOSAL_ADDRESS::matches)),
+                open = requireNotNull(pull.text("state")) == "open",
+                mergedAt = pull.text("merged_at")?.let(::millis),
+            )
+        }
+        .toList()
+
+    /** Null when GitHub does not find [path]. */
+    private fun list(path: String, key: String): List<JsonObject>? {
+        val connection = (URL(server + path).openConnection() as HttpURLConnection).apply {
+            connectTimeout = connectTimeoutMillis
+            readTimeout = readTimeoutMillis
+            // The key must not reach another server.
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $key")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            setRequestProperty("User-Agent", "SaveIdeas")
+        }
+        try {
+            val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_NOT_FOUND) return null
+            if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw ProposalKeyRejected()
+            if (status == HttpURLConnection.HTTP_FORBIDDEN && !connection.reachedLimit()) throw ProposalKeyRejected()
+            if (status != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered with status $status")
+            val answer = connection.inputStream.use(::readLimited)
+            return expected { (Json.parseToJsonElement(answer) as JsonArray).map { it as JsonObject } }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Whether a 403 is a limit of use; otherwise the key lacks a permission. */
+    private fun HttpURLConnection.reachedLimit(): Boolean =
+        getHeaderField("X-RateLimit-Remaining") == "0" ||
+            getHeaderField("Retry-After") != null ||
+            errorStream?.use(::readLimited).orEmpty().contains("rate limit", ignoreCase = true)
+
+    private fun readLimited(answer: InputStream): String {
+        val buffer = Buffer()
+        val chunk = ByteArray(8_192)
+        while (buffer.size <= ANSWER_LIMIT) {
+            val count = answer.read(chunk)
+            if (count < 0) return buffer.readUtf8()
+            buffer.write(chunk, 0, count)
+        }
+        throw IOException("GitHub sent too long an answer")
+    }
+
+    /** Turns any surprise in the content of an answer into one error that does not quote it. */
+    private fun <T> expected(read: () -> T): T = try {
+        read()
+    } catch (_: RuntimeException) {
+        throw IOException("GitHub sent an unexpected answer")
+    } catch (_: StackOverflowError) {
+        // The parser recurses on every nested array.
+        throw IOException("GitHub sent an unexpected answer")
+    }
+
+    /** Null only for a JSON null: a missing field or another type is an unexpected answer. */
+    private fun JsonObject.text(name: String): String? {
+        val value = getValue(name)
+        if (value is JsonNull) return null
+        return (value as JsonPrimitive).also { require(it.isString) }.content
+    }
+
+    private fun millis(date: String): Long = Instant.parse(date).toEpochMilliseconds()
+}

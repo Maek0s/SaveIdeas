@@ -14,7 +14,10 @@ private const val TRANSFORMATION = "AES/GCM/NoPadding"
 private const val IV_BYTES = 12
 private const val TAG_BITS = 128
 private const val KEYSTORE = "AndroidKeyStore"
-private const val ALIAS = "saveideas.claude"
+
+/** Must not change: it decrypts the keys that are already stored. */
+internal const val CLAUDE_KEY_ALIAS = "saveideas.claude"
+internal const val GITHUB_KEY_ALIAS = "saveideas.github"
 
 internal class KeyCipher(private val secretKey: () -> SecretKey, val forgetKey: () -> Unit) {
     /** The 12 byte IV followed by the encrypted text. A key that can no longer be used is replaced once. */
@@ -40,16 +43,16 @@ internal class KeyCipher(private val secretKey: () -> SecretKey, val forgetKey: 
     }
 }
 
-/** Deletes the key; the next use of [keystoreKey] creates another one. */
-internal fun forgetKeystoreKey() {
-    KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
+/** Deletes the key called [alias]; the next use of [keystoreKey] creates another one. */
+internal fun forgetKeystoreKey(alias: String) {
+    KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(alias)
 }
 
-/** The key that never leaves the Android Keystore, created on first use. */
-internal fun keystoreKey(): SecretKey {
+/** The key called [alias] that never leaves the Android Keystore, created on first use. */
+internal fun keystoreKey(alias: String): SecretKey {
     val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-    (store.getKey(ALIAS, null) as SecretKey?)?.let { return it }
-    val specification = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    (store.getKey(alias, null) as SecretKey?)?.let { return it }
+    val specification = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
         .setKeySize(256)

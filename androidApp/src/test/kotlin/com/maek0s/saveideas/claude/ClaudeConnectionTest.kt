@@ -71,6 +71,18 @@ class ClaudeConnectionTest {
     }
 
     @Test
+    fun keepsTheFileFormatThatPhonesAlreadyHold() = runTest {
+        val encryptedKey = KeyCipher({ secretKey }, {}).encrypt(KEY).base64()
+        writeConnectionFile("""{"address":"$ADDRESS","key":"$encryptedKey"}""")
+        val connection = connection()
+
+        connection.load()
+
+        assertEquals(ADDRESS, connection.address.value)
+        assertEquals(ClaudeCredentials(ADDRESS, KEY), connection.credentials())
+    }
+
+    @Test
     fun trimsPastedValues() = runTest {
         val connection = connection()
         connection.save(" $ADDRESS\n", " $KEY\n")
