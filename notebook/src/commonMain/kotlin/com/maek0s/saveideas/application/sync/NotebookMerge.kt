@@ -81,11 +81,9 @@ internal fun mergeIdeaText(base: Idea?, local: Idea, remote: Idea): IdeaTextMerg
     )
 }
 
-internal fun copyTitle(title: String): String {
-    val kept = title.take(TITLE_LIMIT - COPY_SUFFIX.length)
-    // The cut may fall in the middle of an emoji.
-    return (if (kept.lastOrNull()?.isHighSurrogate() == true) kept.dropLast(1) else kept) + COPY_SUFFIX
-}
+/** A title with no room for the suffix stays as it is: the text of the user is never cut. */
+internal fun copyTitle(title: String): String =
+    if (title.length + COPY_SUFFIX.length <= TITLE_LIMIT) title + COPY_SUFFIX else title
 
 private fun Idea.asCopy(id: String, now: Long) = Idea(
     id = id,

@@ -148,9 +148,9 @@ class NotebookMergeTest {
 
     @Test
     fun longTitleCopy() {
-        assertEquals("a".repeat(132) + " (copia)", copyTitle("a".repeat(140)))
-        assertEquals("a".repeat(131) + " (copia)", copyTitle("a".repeat(131) + "😀" + "a".repeat(7)))
-        assertEquals("a".repeat(130) + "😀 (copia)", copyTitle("a".repeat(130) + "😀"))
+        assertEquals("a".repeat(132) + " (copia)", copyTitle("a".repeat(132)))
+        assertEquals("a".repeat(133), copyTitle("a".repeat(133)))
+        assertEquals("a".repeat(140), copyTitle("a".repeat(140)))
     }
 
     // Deleted ideas
