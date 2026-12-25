@@ -126,6 +126,27 @@ class RemovalTest {
     }
 
     @Test
+    fun aDeletionUndoneByAnEditorDoesNotCountLater() = runTest {
+        val computer = Device(this)
+        computer.write("Uno")
+        val older = computer.disk.read(computer.file) { readUtf8() }
+        val opened = computer.write("Dos")
+        computer.synchronize()
+        computer.notebook.delete(opened.id)
+        computer.notebook.save(IdeaDraft("Dos", "Más"), opened.id, opened)
+
+        computer.disk.write(computer.file) { writeUtf8(older) }
+        assertEverywhere(setOf("Uno", "Dos"), computer)
+    }
+
+    @Test
+    fun aNotebookLostDuringARequestComesBackInTheSameAttempt() = runTest {
+        val computer = computerWithThreeIdeas()
+        computer.synchronize { computer.disk.delete(computer.file) }
+        assertEquals(setOf("Uno", "Dos", "Tres"), computer.titles())
+    }
+
+    @Test
     fun aDeletionSurvivesClosingTheApp() = runTest {
         val computer = computerWithThreeIdeas()
         val phone = Device(this)

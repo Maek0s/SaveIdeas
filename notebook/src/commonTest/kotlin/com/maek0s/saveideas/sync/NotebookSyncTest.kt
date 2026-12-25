@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -438,6 +439,29 @@ class NotebookSyncTest {
         phone.repository.writing = { assertEquals(setOf(SyncKey(SyncKind.Idea, id)), phone.removals.removed) }
         phone.notebook.delete(id)
         assertTrue(phone.ideas().isEmpty())
+    }
+
+    @Test
+    fun aRemovalThatWasNotWrittenIsForgotten() = runTest {
+        val phone = device()
+        val id = phone.write("Idea").id
+        phone.repository.writing = { error("disk full") }
+        assertEquals("disk full", assertFailsWith<IllegalStateException> { phone.notebook.delete(id) }.message)
+        assertTrue(phone.removals.removed.isEmpty())
+
+        phone.repository.writing = { awaitCancellation() }
+        val deleting = launch { phone.notebook.delete(id) }
+        runCurrent()
+        assertEquals(1, phone.removals.removed.size)
+        deleting.cancelAndJoin()
+        assertTrue(phone.removals.removed.isEmpty())
+
+        // The log failing as well does not hide the first error.
+        phone.repository.writing = {
+            phone.removals.failing = true
+            error("disk full")
+        }
+        assertEquals("disk full", assertFailsWith<IllegalStateException> { phone.notebook.delete(id) }.message)
     }
 
     @Test

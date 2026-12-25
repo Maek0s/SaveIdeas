@@ -222,6 +222,7 @@ class NotebookSync(
 
     private suspend fun synchronize(session: Session): SyncStatus? {
         var restarted = false
+        var asked = false
         var pendingAtFirst = 0
         var round = 0
         while (true) {
@@ -230,10 +231,11 @@ class NotebookSync(
             // Once is enough: if the log cannot be written, something could always be missing.
             if (!restarted && !state.belongsTo(stored)) {
                 restarted = true
+                asked = false
                 state = SyncState(session.user.id).also { store.save(it) }
             }
             val outgoing = state.outgoingIn(stored)
-            if (round > 0 && outgoing.request.isEmpty()) {
+            if (asked && outgoing.request.isEmpty()) {
                 return outgoing.tooLongTitle?.let(SyncStatus::TooLong) ?: SyncStatus.Ready(timestamp())
             }
             val pending = state.pendingIn(stored).size
@@ -241,6 +243,7 @@ class NotebookSync(
             // Without progress, something is wrong and the next attempt must wait like after a failure.
             if (round == MAX_ROUNDS) return if (pending < pendingAtFirst) SyncStatus.Working else SyncStatus.Offline
             if (!exchange(session, state, outgoing.request)) return null
+            asked = true
             round++
         }
     }

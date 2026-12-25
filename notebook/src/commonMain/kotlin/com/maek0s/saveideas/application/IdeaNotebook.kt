@@ -17,10 +17,12 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 interface IdeaRepository {
     suspend fun load(): NotebookContents
@@ -234,9 +236,8 @@ class IdeaNotebook(
 
     private suspend fun update(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
         val stored = repository.load()
-        change(stored).also {
-            logRemovals(stored.syncKeys() - it.syncKeys())
-            store(it)
+        change(stored).also { changed ->
+            loggingRemovals(stored.syncKeys() - changed.syncKeys()) { store(changed) }
         }
     }
 
@@ -246,9 +247,11 @@ class IdeaNotebook(
     ): NotebookContents = lock.withLock {
         val stored = repository.load()
         val changed = change(stored)
-        logRemovals(stored.syncKeys() + arriving - changed.syncKeys())
-        // Shown even if nothing changes: an earlier write may have been cancelled once it was already on the disk.
-        if (changed == stored) stored.also { savedContents.value = it } else changed.also { store(it) }
+        loggingRemovals(stored.syncKeys() + arriving - changed.syncKeys()) {
+            // Shown even if nothing changes: an earlier write may have been cancelled once it was already on the disk.
+            if (changed == stored) savedContents.value = stored else store(changed)
+        }
+        changed
     }
 
     private suspend fun store(contents: NotebookContents) {
@@ -256,9 +259,30 @@ class IdeaNotebook(
         savedContents.value = contents
     }
 
-    /** Before the notebook is written: after a cut, an item that is still there does not count as removed. */
-    private suspend fun logRemovals(removed: Set<SyncKey>) {
-        if (removals != null && removed.isNotEmpty()) saveRemovals(loadRemovals() + removed)
+    /** Logs [removed] before [write], because a cut between the two must not bring the items back. */
+    private suspend fun loggingRemovals(removed: Set<SyncKey>, write: suspend () -> Unit) {
+        if (removals == null) return write()
+        if (removed.isNotEmpty()) saveRemovals(loadRemovals() + removed)
+        try {
+            write()
+        } finally {
+            withContext(NonCancellable) { forgetUndoneRemovals() }
+        }
+    }
+
+    /**
+     * An item that is in the notebook, because it came back or could not be removed, must not stay in the log: if an
+     * older notebook without it were restored, it would look deleted by the user.
+     */
+    private suspend fun forgetUndoneRemovals() {
+        val removed = loadRemovals()
+        if (removed.isEmpty()) return
+        val stored = try {
+            repository.load().syncKeys()
+        } catch (_: Exception) {
+            return // Any error of the write itself is the one to report.
+        }
+        if (removed.any(stored::contains)) saveRemovals(removed - stored)
     }
 
     // A log that fails never prevents saving: without it, what was removed comes back from the other devices.
