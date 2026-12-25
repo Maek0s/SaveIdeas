@@ -154,6 +154,18 @@ class NotebookSync(
         current.requests.trySend(Unit)
     }
 
+    /**
+     * True when an account has synchronized this device: what is removed from it with the session closed is also deleted
+     * from the others after entering again with that account.
+     */
+    suspend fun hasSynchronized(): Boolean = try {
+        store.load() != null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        true // It exists but cannot be read now.
+    }
+
     fun syncNow() {
         session.value?.requests?.trySend(Unit)
     }

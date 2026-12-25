@@ -165,9 +165,14 @@ class ConnectionScreenTest {
     @Test
     fun deletingAnIdeaSaysWhereItDisappears() {
         val here = "La idea se eliminará de este dispositivo."
-        assertEquals(here, deletionNotice(signedIn = false, confirming = false))
-        assertEquals("La idea se eliminará de todos tus dispositivos.", deletionNotice(signedIn = true, confirming = false))
-        assertEquals(here, deletionNotice(signedIn = true, confirming = true))
+        val later = "La idea se eliminará de este dispositivo y, si vuelves a entrar con la misma cuenta, también de los demás."
+        // Never synchronized, as in the builds that cannot.
+        assertEquals(here, deletionNotice(signedIn = false, confirming = false, synchronizedBefore = false))
+        assertEquals(later, deletionNotice(signedIn = false, confirming = false, synchronizedBefore = true))
+        assertEquals(later, deletionNotice(signedIn = true, confirming = true, synchronizedBefore = true))
+        for (before in listOf(false, true)) {
+            assertEquals("La idea se eliminará de todos tus dispositivos.", deletionNotice(signedIn = true, confirming = false, before))
+        }
     }
 
     private class Access(test: TestScope, user: String? = null) {

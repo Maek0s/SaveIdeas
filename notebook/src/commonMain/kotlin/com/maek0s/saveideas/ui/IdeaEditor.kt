@@ -101,6 +101,9 @@ internal fun IdeaEditor(
     val completion = idea?.completion
     val signedIn = sync?.sync?.account?.user?.collectAsState()?.value != null
     val confirmingAccount = sync?.sync?.confirmAccount?.collectAsState()?.value == true
+    val synchronizedBefore by produceState(sync != null, sync, signedIn) {
+        value = sync != null && (signedIn || sync.sync.hasSynchronized())
+    }
     val sending = idea != null && development != null &&
         development.deliveries.collectAsState().value[idea.id] == Delivery.Sending
 
@@ -338,7 +341,7 @@ internal fun IdeaEditor(
                 val resending = confirm == Confirmation.Resend
                 NotebookText(
                     when {
-                        deleting -> deletionNotice(signedIn, confirmingAccount)
+                        deleting -> deletionNotice(signedIn, confirmingAccount, synchronizedBefore)
                         resending -> "Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
                         else -> "Perderás los cambios que todavía no has guardado."
                     },

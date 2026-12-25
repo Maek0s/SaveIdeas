@@ -61,10 +61,14 @@ private fun shortTitle(title: String): String {
 
 /**
  * With an account, also when it is offline or expired, the deletion ends up reaching the other devices. While
- * [confirming] another account nothing is sent to it.
+ * [confirming] another account nothing is sent to it, but the one that was [synchronizedBefore] may come back.
  */
-internal fun deletionNotice(signedIn: Boolean, confirming: Boolean): String =
-    if (signedIn && !confirming) "La idea se eliminará de todos tus dispositivos." else "La idea se eliminará de este dispositivo."
+internal fun deletionNotice(signedIn: Boolean, confirming: Boolean, synchronizedBefore: Boolean): String = when {
+    signedIn && !confirming -> "La idea se eliminará de todos tus dispositivos."
+    synchronizedBefore ->
+        "La idea se eliminará de este dispositivo y, si vuelves a entrar con la misma cuenta, también de los demás."
+    else -> "La idea se eliminará de este dispositivo."
+}
 
 /** Google may not give the [email]. */
 internal fun otherAccountNotice(email: String): String =

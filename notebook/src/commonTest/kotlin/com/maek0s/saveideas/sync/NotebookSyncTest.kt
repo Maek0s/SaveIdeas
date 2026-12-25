@@ -798,6 +798,18 @@ class NotebookSyncTest {
     }
 
     @Test
+    fun anIdeaDeletedWithTheSessionClosedIsDeletedElsewhereAfterSigningInAgain() = runTest {
+        val (phone, computer) = devices("Uno", "Dos")
+        assertFalse(device(user = null).sync.hasSynchronized())
+        computer.sync.signOut()
+        assertTrue(computer.sync.hasSynchronized())
+        computer.notebook.delete(computer.ideas().first { it.title == "Uno" }.id)
+        computer.sync.signIn()
+        settle(computer, phone)
+        assertEquals(listOf("Dos"), phone.titles())
+    }
+
+    @Test
     fun otherAccountWaitsForConfirmation() = runTest {
         val phone = device()
         phone.write("Idea")
