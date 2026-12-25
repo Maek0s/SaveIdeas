@@ -316,7 +316,8 @@ class NotebookSync(
             val after = before.received(batch)
             notebook.applySync(before.arrivingIn(batch)) { current -> mergeReceived(current, before, batch) }
             // After the notebook: repeating a merge changes nothing, but a skipped one would lose changes.
-            store.save(after)
+            // The stored one is [sending], also when it did not have to be saved.
+            if (after != sending) store.save(after)
             notebook.forgetRemovalsExcept(after.liveKeys())
         }
     }

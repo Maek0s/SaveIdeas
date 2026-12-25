@@ -266,6 +266,24 @@ class NotebookSyncTest {
         }
     }
 
+    @Test
+    fun synchronizingWithNothingNewWritesNothing() = runTest {
+        val (phone, computer) = devices("Idea")
+        var writes = 0
+        phone.store.saving = { writes++ }
+        phone.repository.writing = { writes++ }
+        val asked = phone.requests.size
+        repeat(5) { phone.syncNow() }
+        assertEquals(asked + 5, phone.requests.size)
+        assertEquals(0, writes)
+
+        computer.rename(computer.ideas().single().id, "Otra")
+        computer.syncNow()
+        phone.syncNow()
+        assertEquals(listOf("Otra"), phone.titles())
+        assertEquals(computer.store.state!!.cursor, phone.store.state!!.cursor)
+    }
+
     // Lost answers, crashes and edits meanwhile
 
     @Test
