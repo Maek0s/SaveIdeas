@@ -28,4 +28,9 @@ dependencies {
     implementation(project(":notebook"))
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
+    testImplementation(kotlin("test-junit"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("com.squareup.okio:okio-fakefilesystem:3.15.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
