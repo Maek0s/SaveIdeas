@@ -1,0 +1,178 @@
+package com.maek0s.saveideas.application.sync
+
+import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaCategory
+import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.searchKey
+import kotlinx.serialization.json.JsonObject
+
+private const val TITLE_LIMIT = 140
+private const val COPY_SUFFIX = " (copia)"
+
+/**
+ * Applies [remote], the items that changed in the server or were just sent, to [local]. [base] is the last
+ * state of the server this device knew. Repeating it, also with [remote] already in [base], changes nothing.
+ */
+internal fun merge(
+    local: NotebookContents,
+    base: Map<SyncKey, SyncItem>,
+    remote: List<SyncItem>,
+    now: Long,
+    newId: () -> String,
+): NotebookContents {
+    val localData = local.syncData()
+    val received = remote.associateBy(SyncItem::key)
+    val projects = mergeNames(SyncKind.Project, localData, base, received)
+    val categories = mergeNames(SyncKind.Category, localData, base, received)
+
+    // The three versions of an idea are compared with these references, so joining or deleting a project or a
+    // category does not count as an edit of its ideas.
+    fun Idea.withCurrentReferences() = copy(
+        projectId = projectId?.let(projects::currentId),
+        categoryIds = categoryIds.mapNotNull(categories::currentId).distinct(),
+    )
+
+    val copies = mutableListOf<Idea>()
+
+    fun mergeIdea(key: SyncKey, stored: Idea?): Idea? {
+        val item = received[key] ?: return stored?.withCurrentReferences()
+        // As the server would return it, so that text it cannot store is not taken for an edit.
+        val here = localData[key]?.let { decodeIdea(key, it).withCurrentReferences() }
+        val before = base[key]?.data?.let { decodeIdea(key, it).withCurrentReferences() }
+        val there = item.data?.let { decodeIdea(key, it).withCurrentReferences() }
+        val merged = when {
+            here == null -> there?.takeIf { before == null || it.isEditOf(before) }
+            there == null -> here.takeIf { before == null || it.isEditOf(before) }
+            else -> {
+                val text = mergeIdeaText(before, here, there)
+                if (text.copy) copies += here.asCopy(newId(), now)
+                mergeIdeaData(before, here, there).copy(title = text.title, details = text.details)
+            }
+        }
+        return if (merged == here) stored?.withCurrentReferences() else merged
+    }
+
+    val storedIds = local.ideas.mapTo(mutableSetOf(), Idea::id)
+    val ideas = local.ideas.mapNotNull { mergeIdea(SyncKey(SyncKind.Idea, it.id), it) } +
+        received.keys.filter { it.kind == SyncKind.Idea && it.id !in storedIds }.mapNotNull { mergeIdea(it, null) }
+    return local.copy(
+        ideas = (ideas + copies).map { if (it.completion != null) it.copy(remindAt = null) else it },
+        categories = categories.current.map { (id, name) -> IdeaCategory(id, name) },
+        projects = projects.current.map { (id, name) -> IdeaProject(id, name) },
+    )
+}
+
+/** [copy] is true when both sides changed the same text differently; the local text then needs its own idea. */
+internal data class IdeaTextMerge(val title: String, val details: String, val copy: Boolean)
+
+/** Without [base] there is no common version, so any difference is a conflict. */
+internal fun mergeIdeaText(base: Idea?, local: Idea, remote: Idea): IdeaTextMerge {
+    fun conflict(text: (Idea) -> String) = text(local) != text(remote) &&
+        (base == null || text(local) != text(base) && text(remote) != text(base))
+    // The remote text is kept whole: mixing a title and details written apart could make no sense.
+    if (base == null || conflict(Idea::title) || conflict(Idea::details)) {
+        return IdeaTextMerge(remote.title, remote.details, copy = conflict(Idea::title) || conflict(Idea::details))
+    }
+    return IdeaTextMerge(
+        title = mergeValue(base.title, local.title, remote.title),
+        details = mergeValue(base.details, local.details, remote.details),
+        copy = false,
+    )
+}
+
+internal fun copyTitle(title: String): String {
+    val kept = title.take(TITLE_LIMIT - COPY_SUFFIX.length)
+    // The cut may fall in the middle of an emoji.
+    return (if (kept.lastOrNull()?.isHighSurrogate() == true) kept.dropLast(1) else kept) + COPY_SUFFIX
+}
+
+private fun Idea.asCopy(id: String, now: Long) = Idea(
+    id = id,
+    title = copyTitle(title),
+    details = details,
+    favorite = false,
+    createdAt = now,
+    updatedAt = now,
+    categoryIds = categoryIds,
+    projectId = projectId,
+    legacyTags = legacyTags,
+)
+
+/** A reminder that fired is not an edit; changing it in the editor also changes [Idea.updatedAt]. */
+private fun Idea.isEditOf(base: Idea) = copy(remindAt = null) != base.copy(remindAt = null)
+
+/** When both sides changed a value, the one that reached the server first stays. */
+private fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == base) local else remote
+
+/** Everything but the text. */
+private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea): Idea {
+    // Without a common version, whatever either side has set counts as a change.
+    val before = base ?: Idea(remote.id, "", "", favorite = false, createdAt = 0, updatedAt = 0)
+    fun <T> merged(value: (Idea) -> T): T = mergeValue(value(before), value(local), value(remote))
+
+    fun send(idea: Idea) = idea.submission to idea.unconfirmedSendAt
+    val (submission, unconfirmedSendAt) =
+        if (send(local) != send(before) && send(remote) != send(before)) {
+            // Both sent it: the latest send stays, and a known one before a doubtful one.
+            send(listOf(remote, local).maxWith(compareBy({ it.submission?.sentAt }, { it.unconfirmedSendAt })))
+        } else merged(::send)
+    val (completion, reopenedAt) = merged { it.completion to it.reopenedAt }
+    return remote.copy(
+        favorite = merged(Idea::favorite),
+        createdAt = merged(Idea::createdAt),
+        updatedAt = maxOf(local.updatedAt, remote.updatedAt),
+        categoryIds = merged(Idea::categoryIds),
+        projectId = merged(Idea::projectId),
+        remindAt = merged(Idea::remindAt),
+        submission = submission,
+        unconfirmedSendAt = unconfirmedSendAt,
+        completion = completion,
+        reopenedAt = reopenedAt,
+        legacyTags = merged(Idea::legacyTags),
+    )
+}
+
+/** The merged projects or categories, by id, and where the ideas that used a missing one must point. */
+private class MergedNames(val current: Map<String, String>, private val knownNames: (String) -> List<String>) {
+    private val idsByName = current.entries.associate { (id, name) -> name.searchKey() to id }
+
+    /**
+     * The id itself, the one that took its place because they had the same name, or null if it was deleted. The
+     * other device may have joined them, so what is known of a missing one counts too.
+     */
+    fun currentId(id: String): String? =
+        if (id in current) id else knownNames(id).firstNotNullOfOrNull { idsByName[it.searchKey()] }
+}
+
+private fun mergeNames(
+    kind: SyncKind,
+    localData: Map<SyncKey, JsonObject>,
+    base: Map<SyncKey, SyncItem>,
+    received: Map<SyncKey, SyncItem>,
+): MergedNames {
+    fun names(data: Map<SyncKey, JsonObject?>): Map<String, String> = buildMap {
+        data.forEach { (key, value) -> if (key.kind == kind && value != null) put(key.id, decodeName(key, value)) }
+    }
+    val here = names(localData)
+    val before = names(base.mapValues { it.value.data })
+    val there = names(received.mapValues { it.value.data })
+
+    val merged = buildMap {
+        (here.keys + there.keys).forEach { id ->
+            val local = here[id]
+            val remote = there[id]
+            val name = when {
+                SyncKey(kind, id) !in received -> local
+                // Missing on one side: deleted there if it was known, which wins over a rename; otherwise new.
+                local == null || remote == null -> (local ?: remote).takeIf { id !in before }
+                else -> mergeValue(before[id], local, remote)
+            }
+            if (name != null) put(id, name)
+        }
+    }
+    // The smallest id stays, so both devices choose the same one without talking to each other.
+    val kept = merged.entries.groupBy { it.value.searchKey() }.values.mapTo(mutableSetOf()) { same -> same.minOf { it.key } }
+    // The name both devices knew goes before a local rename, which the other one could not take into account.
+    return MergedNames(merged.filterKeys { it in kept }) { id -> listOfNotNull(merged[id], there[id], before[id], here[id]) }
+}
