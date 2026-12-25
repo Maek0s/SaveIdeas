@@ -90,19 +90,34 @@ class NotebookSync(
         failedSignIn.value = false
     }
 
+    /** Changes when a sign-in begins and when signing out: the failure of an earlier one no longer matters. */
+    @Volatile
+    private var latestSignIn = Any()
+
+    private fun replaceSignIn(): Any {
+        val signIn = Any()
+        latestSignIn = signIn
+        failedSignIn.value = false
+        return signIn
+    }
+
+    private fun rememberFailure(signIn: Any) {
+        if (signIn === latestSignIn) failedSignIn.value = true
+    }
+
     init {
         scope.launch { account.user.collect { followAccount() } }
         scope.launch { session.collectLatest { if (it != null) keepSynchronized(it) } }
     }
 
     suspend fun signIn() {
-        failedSignIn.value = false
+        val signIn = replaceSignIn()
         try {
             account.signIn()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (!currentCoroutineContext().isActive) failedSignIn.value = true
+            if (!currentCoroutineContext().isActive) rememberFailure(signIn)
             throw error
         }
         beginAgain()
@@ -110,12 +125,13 @@ class NotebookSync(
 
     /** Ends with [code] a sign-in that the system cut off, if there is one. */
     suspend fun finishSignIn(code: String) {
+        val signIn = latestSignIn
         val finished = try {
             account.finishSignIn(code)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            failedSignIn.value = true
+            rememberFailure(signIn)
             throw error
         }
         if (finished) beginAgain()
@@ -129,6 +145,7 @@ class NotebookSync(
 
     // Not cancelled with its screen: the account could be left half closed.
     suspend fun signOut() = withContext(NonCancellable) {
+        replaceSignIn()
         lock.withLock {
             signingOut = true
             begin(null)

@@ -718,6 +718,55 @@ class NotebookSyncTest {
         assertFalse(phone.sync.signInFailed.value)
     }
 
+    /** Runs a sign-in whose screen closes before it fails, with [meanwhile] in between. */
+    private suspend fun TestScope.failUnseen(phone: Device, meanwhile: suspend () -> Unit) {
+        val answer = CompletableDeferred<Unit>()
+        phone.account.signingIn = {
+            withContext(NonCancellable) { answer.await() }
+            error("no longer valid")
+        }
+        val screen = launch { runCatching { phone.sync.signIn() } }
+        runCurrent()
+        screen.cancel()
+        meanwhile()
+        answer.complete(Unit)
+        runCurrent()
+    }
+
+    @Test
+    fun aSignInReplacedByAnotherDoesNotReportItsFailure() = runTest {
+        val phone = device(user = null)
+        failUnseen(phone) {
+            phone.account.signingIn = { awaitCancellation() }
+            backgroundScope.launch { phone.sync.signIn() }
+            runCurrent()
+        }
+        assertFalse(phone.sync.signInFailed.value)
+
+        val answer = CompletableDeferred<Unit>()
+        phone.account.finishing = { answer.await(); error("no longer valid") }
+        launch { runCatching { phone.sync.finishSignIn("code") } }
+        runCurrent()
+        backgroundScope.launch { phone.sync.signIn() }
+        runCurrent()
+        answer.complete(Unit)
+        runCurrent()
+        assertFalse(phone.sync.signInFailed.value)
+    }
+
+    @Test
+    fun aSignInEndedBySigningOutDoesNotReportItsFailure() = runTest {
+        val phone = device()
+        failUnseen(phone) { phone.sync.signOut() }
+        assertFalse(phone.sync.signInFailed.value)
+
+        // The next one counts again.
+        failUnseen(phone) {}
+        assertTrue(phone.sync.signInFailed.value)
+        phone.sync.signOut()
+        assertFalse(phone.sync.signInFailed.value)
+    }
+
     @Test
     fun otherAccountWaitsForConfirmation() = runTest {
         val phone = device()
