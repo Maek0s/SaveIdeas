@@ -1,5 +1,6 @@
 package com.maek0s.saveideas.ui
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.maek0s.saveideas.MemoryRepository
 import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.application.IdeaNotebook
@@ -9,8 +10,10 @@ import com.maek0s.saveideas.application.SendFailure
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ProjectFilter
+import com.maek0s.saveideas.domain.asDraft
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +28,7 @@ class NotebookModelTest {
     @Test
     fun savingReturnsTheStoredIdea() = runTest {
         val notebook = IdeaNotebook(MemoryRepository())
-        val first = notebook.save(IdeaDraft("Primera", ""), null).last()
+        val first = notebook.save(IdeaDraft("Primera", ""), null).idea
         notebook.save(IdeaDraft("Segunda", ""), null)
         val model = NotebookModel(notebook)
 
@@ -45,7 +48,7 @@ class NotebookModelTest {
     fun completesAndReopensAnIdea() = runTest {
         val repository = UnreliableRepository()
         val notebook = IdeaNotebook(repository) { 5_000 }
-        val id = notebook.save(IdeaDraft("Idea", ""), null).single().id
+        val id = notebook.save(IdeaDraft("Idea", ""), null).idea.id
         val model = NotebookModel(notebook)
         fun stored() = notebook.contents.value?.ideas?.single()
 
@@ -108,6 +111,65 @@ class NotebookModelTest {
         val withoutReminder = stored.copy(remindAt = null)
         assertTrue(unsavedChanges(stored, withoutReminder, completed = false))
         assertFalse(unsavedChanges(stored, withoutReminder, completed = true))
+    }
+
+    @Test
+    fun followsTheIdeaWithoutForgettingWhatTheEditorOpened() {
+        val opened = Idea(
+            "a", "Luz", "Detalle", favorite = false, createdAt = 1L, updatedAt = 2L, categoryIds = listOf("c"),
+            projectId = "p", remindAt = 100L,
+        )
+        val remote = Idea(
+            "a", "Luz remota", "Otro", favorite = true, createdAt = 1L, updatedAt = 3L,
+            submission = IdeaSubmission("https://claude.ai/code/session_1", 3L), completion = IdeaCompletion(3L),
+        )
+        val followed = opened.following(remote)
+        // What the editor compares with stays, and the rest is what comes back if the idea is deleted elsewhere.
+        assertEquals(opened.asDraft(), followed.asDraft())
+        assertEquals(remote.submission, followed.submission)
+        assertEquals(remote.completion, followed.completion)
+        assertTrue(followed.favorite)
+
+        assertEquals(followed, followed.following(null))
+        // The editor may have just moved on to a copy.
+        assertEquals(opened, opened.following(remote.copy(id = "b")))
+    }
+
+    @Test
+    fun theOpenedIdeaSurvivesClosingTheProcess() {
+        val opened = Idea(
+            "a", "Luz", "Detalle\n\"más\"", favorite = true, createdAt = 1L, updatedAt = 2L, categoryIds = listOf("c"),
+            projectId = "p", remindAt = 100L, submission = IdeaSubmission("https://claude.ai/code/session_1", 3L),
+            unconfirmedSendAt = 4L, completion = IdeaCompletion(5L), reopenedAt = 6L, legacyTags = listOf("Cine"),
+        )
+        val saved = assertNotNull(with(IdeaSaver) { SaverScope { true }.save(opened) })
+        assertEquals(opened, IdeaSaver.restore(saved))
+        assertNull(with(IdeaSaver) { SaverScope { true }.save(null) })
+    }
+
+    @Test
+    fun completesTheCopyAndNotTheIdeaChangedElsewhere() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository()) { 10L }
+        val model = NotebookModel(notebook)
+        val opened = assertNotNull(model.save(IdeaDraft("Luz", ""), null))
+        notebook.applySync { contents -> contents.copy(ideas = contents.ideas.map { it.copy(title = "Luz remota") }) }
+
+        val copy = assertNotNull(model.save(IdeaDraft("Luz propia", ""), opened.id, opened))
+        assertNull(model.state.value.error)
+        assertTrue(model.complete(copy.id))
+        val (original, completed) = assertNotNull(notebook.contents.value).ideas
+        assertEquals("Luz remota" to null, original.title to original.completion)
+        assertEquals("Luz propia (copia)" to IdeaCompletion(10L), completed.title to completed.completion)
+    }
+
+    @Test
+    fun deletingAnIdeaDeletedElsewhereSucceeds() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository())
+        val model = NotebookModel(notebook)
+        val idea = assertNotNull(model.save(IdeaDraft("Luz", ""), null))
+        notebook.applySync { NotebookContents() }
+        assertTrue(model.delete(idea.id))
+        assertNull(model.state.value.error)
     }
 
     @Test

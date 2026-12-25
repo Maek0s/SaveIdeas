@@ -23,6 +23,9 @@ interface IdeaRepository {
     suspend fun replace(contents: NotebookContents)
 }
 
+/** The notebook after saving an editor and [idea], the one the editor goes on with: it may be a copy. */
+data class SavedIdea(val contents: NotebookContents, val idea: Idea)
+
 @OptIn(ExperimentalUuidApi::class)
 class IdeaNotebook(
     private val repository: IdeaRepository,
@@ -36,46 +39,47 @@ class IdeaNotebook(
         repository.load().also { savedContents.value = it }
     }
 
-    suspend fun save(draft: IdeaDraft, id: String?): List<Idea> {
-        val title = draft.title.trim()
-        require(title.isNotEmpty()) { "El título es obligatorio." }
-        val details = draft.details.trim()
-        return update { contents ->
+    /**
+     * Stores [draft] as a new idea or, with [id], in that one. [opened] is the idea as the editor showed it: what
+     * changed in the notebook since then is kept, a text changed in both places goes to a copy, and an idea that
+     * was deleted comes back. Without [opened] the draft overwrites the idea.
+     */
+    suspend fun save(draft: IdeaDraft, id: String?, opened: Idea? = null): SavedIdea {
+        require(draft.title.isNotBlank()) { "El título es obligatorio." }
+        lateinit var saved: Idea
+        val contents = update { contents ->
             val now = timestamp()
-            val categoryIds = draft.categoryIds.distinct()
-            val knownIds = contents.categories.mapTo(mutableSetOf(), IdeaCategory::id)
-            check(knownIds.containsAll(categoryIds))
-            val projectId = draft.projectId
-            check(projectId == null || contents.projects.any { it.id == projectId })
-            // A past reminder coming back from an editor that was open while it fired must not fire again;
-            // one that is still pending in storage (not delivered yet) is kept.
-            val stored = contents.ideas.find { it.id == id }
-            // A completed idea has no reminder, even if the editor was opened before it was completed.
-            val remindAt = draft.remindAt?.takeIf { stored?.completion == null && (it > now || it == stored?.remindAt) }
-            val ideas = if (id == null) {
-                contents.ideas + Idea(
+            val known = draft.withKnownReferences(contents)
+            if (id == null) {
+                saved = Idea(
                     id = Uuid.random().toString(),
-                    title = title,
-                    details = details,
+                    title = known.title.trim(),
+                    details = known.details.trim(),
                     favorite = false,
                     createdAt = now,
                     updatedAt = now,
-                    categoryIds = categoryIds,
-                    projectId = projectId,
-                    remindAt = remindAt,
+                    categoryIds = known.categoryIds,
+                    projectId = known.projectId,
+                    remindAt = known.remindAt?.takeIf { it > now },
                 )
-            } else {
-                check(contents.ideas.any { it.id == id })
-                contents.ideas.map { idea ->
-                    if (idea.id == id) idea.copy(
-                        title = title, details = details, updatedAt = now, categoryIds = categoryIds, projectId = projectId,
-                        remindAt = remindAt,
-                    ) else idea
-                }
+                return@update contents.copy(ideas = contents.ideas + saved)
             }
-            contents.copy(ideas = ideas)
-        }.ideas
+            val before = opened?.withKnownReferences(contents)
+            val stored = contents.ideas.find { it.id == id }
+            // Deleted since it was opened: a reminder whose time has passed may have fired before that.
+            val current = stored ?: checkNotNull(before).run { copy(remindAt = remindAt?.takeIf { it > now }) }
+            val merge = mergeDraft(before ?: current, known, current, now) { Uuid.random().toString() }
+            saved = merge.copy ?: merge.idea
+            val ideas = if (stored == null) contents.ideas + merge.idea
+            else contents.ideas.map { if (it.id == id) merge.idea else it }
+            contents.copy(ideas = ideas + listOfNotNull(merge.copy))
+        }
+        return SavedIdea(contents, saved)
     }
+
+    /** Applies what arrived from another device; nothing is written when [change] changes nothing. */
+    internal suspend fun applySync(change: (NotebookContents) -> NotebookContents): NotebookContents =
+        updateIfChanged(change)
 
     /** Marks the reminders of [ids] as delivered; ideas that no longer exist are ignored. */
     suspend fun completeReminders(ids: Collection<String>): NotebookContents = update { contents ->
@@ -99,17 +103,15 @@ class IdeaNotebook(
      * Completes the sent ideas whose changes were accepted, as [complete] does, and keeps where the proposal is.
      * Nothing is written when no idea changes.
      */
-    suspend fun completeAccepted(proposals: List<Proposal>): NotebookContents = lock.withLock {
-        val stored = repository.load()
+    suspend fun completeAccepted(proposals: List<Proposal>): NotebookContents = updateIfChanged { contents ->
         val proposalsByIdea = proposals.groupBy(Proposal::ideaId)
         val now = timestamp()
-        val ideas = stored.ideas.map { idea ->
+        contents.copy(ideas = contents.ideas.map { idea ->
             val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty()) ?: return@map idea
             // GitHub sets mergedAt: with this clock behind, reopening could look earlier than the acceptance it undoes.
             val completedAt = maxOf(now, accepted.mergedAt ?: now)
             idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null)
-        }
-        if (ideas == stored.ideas) stored else stored.copy(ideas = ideas).also { store(it) }
+        })
     }
 
     /** Takes a completed idea back, without counting it as an edit; other ideas are left as they are. */
@@ -205,6 +207,12 @@ class IdeaNotebook(
 
     private suspend fun update(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
         change(repository.load()).also { store(it) }
+    }
+
+    private suspend fun updateIfChanged(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
+        val stored = repository.load()
+        val changed = change(stored)
+        if (changed == stored) stored else changed.also { store(it) }
     }
 
     private suspend fun store(contents: NotebookContents) {

@@ -24,13 +24,12 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
     suspend fun load(): Boolean =
         run("No se pudo abrir el cuaderno. Vuelve a intentarlo.") { notebook.load() } != null
 
-    /** The idea as it was stored, or null when it could not be saved. */
-    suspend fun save(draft: IdeaDraft, id: String?): Idea? =
-        run("No se pudieron guardar los cambios. Vuelve a intentarlo.") {
-            val ideas = notebook.save(draft, id)
-            // New ideas are added at the end.
-            if (id == null) ideas.last() else ideas.first { it.id == id }
-        }
+    /**
+     * The idea as it was stored, or null when it could not be saved. With [opened] it may be a copy, as
+     * [IdeaNotebook.save] explains.
+     */
+    suspend fun save(draft: IdeaDraft, id: String?, opened: Idea? = null): Idea? =
+        run("No se pudieron guardar los cambios. Vuelve a intentarlo.") { notebook.save(draft, id, opened).idea }
 
     suspend fun toggleFavorite(id: String): Boolean =
         run("No se pudo actualizar la idea. Vuelve a intentarlo.") { notebook.toggleFavorite(id) } != null

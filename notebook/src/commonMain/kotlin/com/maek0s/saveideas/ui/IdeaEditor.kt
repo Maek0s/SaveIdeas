@@ -28,6 +28,7 @@ import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
+import com.maek0s.saveideas.domain.asDraft
 import kotlinx.coroutines.launch
 
 private enum class Confirmation { Discard, Delete, Resend }
@@ -45,12 +46,18 @@ internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft, completed: Bool
 /**
  * Editor of one idea.
  *
- * [onComplete] receives the idea as stored and completes it or, if [idea] was already completed, takes it back;
+ * [opened] is the idea that the fields started from, as [rememberOpenedIdea] keeps it, and [stored] the same one as
+ * it is now in the notebook. Both are null for a new idea, which starts with [initialCategoryIds] and
+ * [initialProjectId]; only [stored] is null if the idea was deleted elsewhere. [onSave] returns the idea that the
+ * editor goes on with, which must then arrive as [opened].
+ *
+ * [onComplete] receives the idea as stored and completes it or, if it was already completed, takes it back;
  * the editor closes when it returns true. Null hides the action.
  */
 @Composable
 internal fun IdeaEditor(
-    idea: Idea?,
+    opened: Idea?,
+    stored: Idea?,
     categories: List<IdeaCategory>,
     projects: List<IdeaProject>,
     model: NotebookModel,
@@ -60,8 +67,8 @@ internal fun IdeaEditor(
     onDelete: (() -> Unit)?,
     onComplete: (suspend (Idea) -> Boolean)? = null,
     focusTitleOnOpen: Boolean = false,
-    initialCategoryIds: List<String> = idea?.categoryIds.orEmpty(),
-    initialProjectId: String? = idea?.projectId,
+    initialCategoryIds: List<String> = emptyList(),
+    initialProjectId: String? = null,
     defaultReminder: ReminderPreset = ReminderPreset.OneDay,
     onReminderChosen: () -> Unit = {},
     overlay: Boolean = false,
@@ -70,12 +77,14 @@ internal fun IdeaEditor(
     openConversation: (String) -> Unit = {},
 ) {
     val (busy, error) = state
+    val idea = stored ?: opened
+    val initial = opened?.asDraft() ?: IdeaDraft("", "", initialCategoryIds, initialProjectId)
     val scope = rememberCoroutineScope()
-    var title by rememberSaveable { mutableStateOf(idea?.title.orEmpty()) }
-    var details by rememberSaveable { mutableStateOf(idea?.details.orEmpty()) }
-    var categoryIds by rememberSaveable { mutableStateOf(initialCategoryIds) }
-    var projectId by rememberSaveable { mutableStateOf(initialProjectId) }
-    var remindAt by rememberSaveable { mutableStateOf(idea?.remindAt) }
+    var title by rememberSaveable { mutableStateOf(initial.title) }
+    var details by rememberSaveable { mutableStateOf(initial.details) }
+    var categoryIds by rememberSaveable { mutableStateOf(initial.categoryIds) }
+    var projectId by rememberSaveable { mutableStateOf(initial.projectId) }
+    var remindAt by rememberSaveable { mutableStateOf(initial.remindAt) }
     var managing by rememberSaveable { mutableStateOf<Managing?>(null) }
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
@@ -119,15 +128,13 @@ internal fun IdeaEditor(
     }
 
     fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt)
+    /** Compares with what was opened: a change made elsewhere is not something the user wrote. */
     fun hasUnsavedChanges(): Boolean {
-        val stored = IdeaDraft(
-            title = idea?.title.orEmpty(),
-            details = idea?.details.orEmpty(),
-            categoryIds = initialCategoryIds.filter(availableIds::contains),
-            projectId = initialProjectId?.takeIf(projectIds::contains),
-            remindAt = idea?.remindAt,
+        val before = initial.copy(
+            categoryIds = initial.categoryIds.filter(availableIds::contains),
+            projectId = initial.projectId?.takeIf(projectIds::contains),
         )
-        return unsavedChanges(draft(), stored, completed = completion != null)
+        return unsavedChanges(draft(), before, completed = completion != null)
     }
     val close = {
         when {
@@ -150,14 +157,16 @@ internal fun IdeaEditor(
     suspend fun saveInPlace(): Idea? = onSave(draft())?.also { saved ->
         title = saved.title
         details = saved.details
+        categoryIds = saved.categoryIds
+        projectId = saved.projectId
         remindAt = saved.remindAt
     }
     fun complete(onComplete: suspend (Idea) -> Boolean) {
         if (!requireTitle()) return
         scope.launch {
-            // Saving counts as an edit, so an idea without changes keeps its date.
-            val stored = if (idea == null || hasUnsavedChanges()) saveInPlace() ?: return@launch else idea
-            if (onComplete(stored)) onClose()
+            // Saving counts as an edit, so an idea without changes keeps its date. One deleted elsewhere comes back.
+            val saved = if (stored == null || hasUnsavedChanges()) saveInPlace() ?: return@launch else stored
+            if (onComplete(saved)) onClose()
         }
     }
     fun send(development: IdeaDevelopment, confirmed: Boolean) {

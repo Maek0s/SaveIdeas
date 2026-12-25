@@ -15,6 +15,7 @@ import com.maek0s.saveideas.application.deliverReminders
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import com.maek0s.saveideas.domain.asDraft
 import com.maek0s.saveideas.domain.filterIdeas
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
 import kotlin.test.Test
@@ -24,6 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
@@ -34,10 +36,10 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 10L }
-        val original = notebook.save(IdeaDraft(" Luz de otoño ", "Ideas para un vídeo"), null).single()
+        val original = notebook.save(IdeaDraft(" Luz de otoño ", "Ideas para un vídeo"), null).idea
         notebook.toggleFavorite(original.id)
         val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 20L }
-        val updated = reopened.save(IdeaDraft("Luz de otoño", "Prueba de vídeo"), original.id).single()
+        val updated = reopened.save(IdeaDraft("Luz de otoño", "Prueba de vídeo"), original.id).idea
         assertEquals(listOf(updated), reopened.contents.value?.ideas)
         assertEquals(10L, updated.createdAt)
         assertEquals(20L, updated.updatedAt)
@@ -85,7 +87,7 @@ class NotebookTest {
         val writing = notebook.createCategory("Guion")
         val updated = notebook.save(
             IdeaDraft(idea.title, idea.details, listOf(film.id, writing.id, film.id)), idea.id,
-        ).single()
+        ).idea
         val contents = IdeaNotebook(JsonIdeaRepository(directory, disk)).load()
         assertEquals("Producción audiovisual", film.name)
         assertEquals(listOf(film, writing), contents.categories)
@@ -96,22 +98,18 @@ class NotebookTest {
         assertEquals(listOf(updated), filterIdeas(contents.ideas, "video", favoritesOnly = true, categoryId = writing.id))
         assertTrue(filterIdeas(contents.ideas, "", favoritesOnly = false, categoryId = "other").isEmpty())
 
-        val onlyFilm = notebook.save(IdeaDraft(idea.title, idea.details, listOf(film.id)), idea.id).single()
+        val onlyFilm = notebook.save(IdeaDraft(idea.title, idea.details, listOf(film.id)), idea.id).idea
         assertEquals(listOf(film.id), onlyFilm.categoryIds)
         assertTrue(filterIdeas(notebook.load().ideas, "", favoritesOnly = false, categoryId = writing.id).isEmpty())
     }
 
     @Test
-    fun rejectsDuplicateCategoryNamesAndUnknownAssignments() = runTest {
+    fun rejectsDuplicateCategoryNames() = runTest {
         val notebook = IdeaNotebook(JsonIdeaRepository("/notebook".toPath(), FakeFileSystem()))
         val category = notebook.createCategory("Guión")
         assertFailsWith<InvalidCategoryName> { notebook.createCategory(" guion ") }
         assertFailsWith<InvalidCategoryName> { notebook.createCategory("  ") }
-        assertFailsWith<IllegalStateException> {
-            notebook.save(IdeaDraft("Idea", "", listOf("missing")), null)
-        }
         assertEquals(listOf(category), notebook.load().categories)
-        assertTrue(notebook.load().ideas.isEmpty())
     }
 
     @Test
@@ -121,8 +119,8 @@ class NotebookTest {
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 50L }
         val film = notebook.createCategory("Cine")
         val writing = notebook.createCategory("Guion")
-        val first = notebook.save(IdeaDraft("Cortometraje", "Escena inicial", listOf(film.id, writing.id)), null).single()
-        val second = notebook.save(IdeaDraft("Serie", "", listOf(film.id)), null).last()
+        val first = notebook.save(IdeaDraft("Cortometraje", "Escena inicial", listOf(film.id, writing.id)), null).idea
+        val second = notebook.save(IdeaDraft("Serie", "", listOf(film.id)), null).idea
         assertFailsWith<InvalidCategoryName> { notebook.renameCategory(film.id, " guión ") }
 
         val renamed = notebook.renameCategory(film.id, "Producción")
@@ -148,11 +146,10 @@ class NotebookTest {
         assertEquals("App de recetas", app.name)
         assertFailsWith<InvalidProjectName> { notebook.createProject("app de RECETAS") }
         assertFailsWith<InvalidProjectName> { notebook.renameProject(video.id, "App de recetas") }
-        assertFailsWith<IllegalStateException> { notebook.save(IdeaDraft("Idea", "", projectId = "missing"), null) }
 
-        val inApp = notebook.save(IdeaDraft("Pantalla de inicio", "", projectId = app.id), null).single()
-        val loose = notebook.save(IdeaDraft("Suelta", ""), null).last()
-        val moved = notebook.save(IdeaDraft("Suelta", "", projectId = video.id), loose.id).last()
+        val inApp = notebook.save(IdeaDraft("Pantalla de inicio", "", projectId = app.id), null).idea
+        val loose = notebook.save(IdeaDraft("Suelta", ""), null).idea
+        val moved = notebook.save(IdeaDraft("Suelta", "", projectId = video.id), loose.id).idea
         val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk)).load()
         assertEquals(listOf(app, video), reopened.projects)
         assertEquals(listOf(inApp), filterIdeas(reopened.ideas, "", false, project = ProjectFilter.Only(app.id)))
@@ -175,7 +172,7 @@ class NotebookTest {
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
         assertEquals(ReminderPreset.OneDay, notebook.load().settings.defaultReminder)
         val at = ReminderPreset.OneHour.from(clock)
-        val idea = notebook.save(IdeaDraft("Llamar al estudio", "", remindAt = at), null).single()
+        val idea = notebook.save(IdeaDraft("Llamar al estudio", "", remindAt = at), null).idea
         notebook.setDefaultReminder(ReminderPreset.ThreeHours)
 
         val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }.load()
@@ -184,10 +181,10 @@ class NotebookTest {
 
         // Still pending after its time (e.g. the app was closed): editing keeps it.
         clock = at + 10
-        assertEquals(at, notebook.save(IdeaDraft("Llamar al estudio", "Mañana", remindAt = at), idea.id).single().remindAt)
+        assertEquals(at, notebook.save(IdeaDraft("Llamar al estudio", "Mañana", remindAt = at), idea.id).idea.remindAt)
         // Once delivered, an editor that was open with the old time must not bring it back.
         notebook.completeReminders(listOf(idea.id))
-        assertEquals(null, notebook.save(IdeaDraft("Llamar al estudio", "", remindAt = at), idea.id).single().remindAt)
+        assertEquals(null, notebook.save(IdeaDraft("Llamar al estudio", "", remindAt = at), idea.id).idea.remindAt)
     }
 
     @Test
@@ -236,7 +233,7 @@ class NotebookTest {
         val directory = "/notebook".toPath()
         var clock = 10L
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).idea
         clock = 20L
         val completed = idea.copy(completion = IdeaCompletion(20L), remindAt = null)
         assertEquals(listOf(completed), notebook.complete(idea.id).ideas)
@@ -244,7 +241,7 @@ class NotebookTest {
 
         clock = 30L
         // An editor opened before the idea was completed still holds the old reminder.
-        val edited = notebook.save(IdeaDraft("Luz de otoño", "", remindAt = 100L), idea.id).single()
+        val edited = notebook.save(IdeaDraft("Luz de otoño", "", remindAt = 100L), idea.id).idea
         assertEquals(IdeaCompletion(20L), edited.completion)
         assertNull(edited.remindAt)
         assertEquals(listOf(edited), IdeaNotebook(JsonIdeaRepository(directory, disk)).load().ideas)
@@ -256,7 +253,7 @@ class NotebookTest {
         val directory = "/notebook".toPath()
         var clock = 10L
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).idea
         clock = 20L
         notebook.complete(idea.id)
         clock = 30L
@@ -271,7 +268,7 @@ class NotebookTest {
     fun completingTwiceKeepsTheFirstDate() = runTest {
         var clock = 10L
         val notebook = IdeaNotebook(MemoryRepository()) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         clock = 20L
         notebook.complete(idea.id)
         clock = 30L
@@ -319,13 +316,13 @@ class NotebookTest {
         val directory = "/notebook".toPath()
         var clock = 10L
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         clock = 20L
         notebook.recordSubmission(idea.id, "https://claude.ai/code/session_1")
         val submission = IdeaSubmission("https://claude.ai/code/session_1", 20L)
         assertEquals(idea.copy(submission = submission), IdeaNotebook(JsonIdeaRepository(directory, disk)).load().ideas.single())
         clock = 30L
-        val edited = notebook.save(IdeaDraft("Luz de otoño", ""), idea.id).single()
+        val edited = notebook.save(IdeaDraft("Luz de otoño", ""), idea.id).idea
         assertEquals(submission, edited.submission)
         assertEquals(30L, edited.updatedAt)
         notebook.delete(idea.id)
@@ -338,15 +335,15 @@ class NotebookTest {
         val directory = "/notebook".toPath()
         var clock = 10L
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
-        val other = notebook.save(IdeaDraft("Sombra", ""), null).last()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
+        val other = notebook.save(IdeaDraft("Sombra", ""), null).idea
         clock = 20L
         notebook.setUnconfirmedSend(idea.id)
         val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk))
         assertEquals(listOf(idea.copy(unconfirmedSendAt = 20L), other), reopened.load().ideas)
 
         clock = 30L
-        assertEquals(20L, notebook.save(IdeaDraft("Luz de otoño", ""), idea.id).first().unconfirmedSendAt)
+        assertEquals(20L, notebook.save(IdeaDraft("Luz de otoño", ""), idea.id).idea.unconfirmedSendAt)
         assertEquals(null, notebook.setUnconfirmedSend(idea.id, null).ideas.first().unconfirmedSendAt)
         notebook.setUnconfirmedSend(idea.id, 20L)
         val submitted = notebook.recordSubmission(idea.id, "https://claude.ai/code/session_1").ideas.first()
@@ -355,7 +352,235 @@ class NotebookTest {
 
         assertEquals(listOf(submitted, other), notebook.setUnconfirmedSend("missing").ideas)
     }
+
+    @Test
+    fun savingWithoutTheOpenedIdeaOverwritesTheStoredOne() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).idea
+        notebook.editElsewhere(idea.id) { it.copy(title = "Luz remota", favorite = true) }
+
+        clock = 20L
+        val saved = notebook.save(IdeaDraft(" Luz de otoño ", "Detalle"), idea.id)
+        val expected = idea.copy(title = "Luz de otoño", details = "Detalle", favorite = true, updatedAt = 20L, remindAt = null)
+        assertEquals(expected, saved.idea)
+        assertEquals(listOf(expected), saved.contents.ideas)
+        assertFailsWith<IllegalStateException> { notebook.save(IdeaDraft("Luz", ""), "missing") }
+    }
+
+    @Test
+    fun savingKeepsWhatChangedElsewhereInOtherFields() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val category = notebook.createCategory("Cine")
+        val project = notebook.createProject("App")
+        val opened = notebook.save(IdeaDraft("Luz", "Detalle"), null).idea
+        val submission = IdeaSubmission("https://claude.ai/code/session_1", 15L)
+        notebook.editElsewhere(opened.id) {
+            it.copy(
+                details = "Detalle remoto", favorite = true, categoryIds = listOf(category.id), projectId = project.id,
+                remindAt = 500L, submission = submission,
+            )
+        }
+
+        clock = 20L
+        val saved = notebook.save(opened.asDraft().copy(title = "Luz de otoño"), opened.id, opened)
+        val expected = opened.copy(
+            title = "Luz de otoño", details = "Detalle remoto", favorite = true, categoryIds = listOf(category.id),
+            projectId = project.id, remindAt = 500L, submission = submission, updatedAt = 20L,
+        )
+        assertEquals(expected, saved.idea)
+        assertEquals(listOf(expected), saved.contents.ideas)
+    }
+
+    @Test
+    fun savingATextThatAlsoChangedElsewhereMakesACopy() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val category = notebook.createCategory("Cine")
+        val opened = notebook.save(IdeaDraft("Luz", "Detalle"), null).idea
+        val remote = notebook.editElsewhere(opened.id) {
+            it.copy(
+                details = "Detalle remoto", favorite = true, unconfirmedSendAt = 12L, completion = IdeaCompletion(15L),
+                updatedAt = 15L,
+            )
+        }
+
+        clock = 20L
+        val saved = notebook.save(IdeaDraft("Luz", "Detalle propio"), opened.id, opened)
+        val copy = Idea(saved.idea.id, "Luz (copia)", "Detalle propio", favorite = false, createdAt = 20L, updatedAt = 20L)
+        assertEquals(listOf(remote, copy), saved.contents.ideas)
+        assertEquals(saved.contents, notebook.load())
+        assertTrue(copy.id != opened.id)
+
+        // The editor goes on with the copy: saving again does not make another one.
+        clock = 30L
+        val again = notebook.save(IdeaDraft("Luz (copia)", "Más detalle", listOf(category.id)), copy.id, saved.idea)
+        val edited = copy.copy(details = "Más detalle", categoryIds = listOf(category.id), updatedAt = 30L)
+        assertEquals(listOf(remote, edited), again.contents.ideas)
+    }
+
+    @Test
+    fun aCopyDoesNotLoseTheOtherChangesOfTheEditor() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val category = notebook.createCategory("Cine")
+        val opened = notebook.save(IdeaDraft("Luz", ""), null).idea
+        val remote = notebook.editElsewhere(opened.id) { it.copy(title = "Luz remota") }
+
+        clock = 20L
+        val saved = notebook.save(IdeaDraft("Luz propia", "", listOf(category.id), remindAt = 500L), opened.id, opened)
+        assertEquals(
+            listOf(
+                remote.copy(categoryIds = listOf(category.id), remindAt = 500L, updatedAt = 20L),
+                Idea(saved.idea.id, "Luz propia (copia)", "", false, 20L, 20L, categoryIds = listOf(category.id)),
+            ),
+            saved.contents.ideas,
+        )
+    }
+
+    @Test
+    fun savingAnUntouchedTextKeepsTheOneWrittenElsewhere() = runTest {
+        // Text stored by an old version may have spaces around; the draft trims them and that is not an edit.
+        for (title in listOf("Luz", " Luz ")) {
+            val notebook = IdeaNotebook(MemoryRepository()) { 10L }
+            val id = notebook.save(IdeaDraft("Luz", ""), null).idea.id
+            val opened = notebook.editElsewhere(id) { it.copy(title = title) }
+            notebook.editElsewhere(id) { it.copy(title = "Luz remota", details = "Detalle remoto") }
+
+            val saved = notebook.save(opened.asDraft(), id, opened)
+            assertEquals("Luz remota" to "Detalle remoto", saved.idea.title to saved.idea.details)
+            assertEquals(listOf(saved.idea), saved.contents.ideas)
+        }
+    }
+
+    @Test
+    fun trimmingElsewhereIsNotAConflict() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository()) { 10L }
+        val id = notebook.save(IdeaDraft("Luz", ""), null).idea.id
+        val opened = notebook.editElsewhere(id) { it.copy(title = " Luz ") }
+        notebook.editElsewhere(id) { it.copy(title = "Luz") }
+
+        val saved = notebook.save(IdeaDraft("Luz de otoño", ""), id, opened)
+        assertEquals("Luz de otoño", saved.contents.ideas.single().title)
+    }
+
+    @Test
+    fun theOtherDeviceWinsWhenBothChangedTheSameCategoriesProjectOrReminder() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository()) { 10L }
+        val (first, second) = listOf("Cine", "Guion").map { notebook.createCategory(it).id }
+        val (app, video) = listOf("App", "Vídeo").map { notebook.createProject(it).id }
+        val opened = notebook.save(IdeaDraft("Luz", ""), null).idea
+        val remote = notebook.editElsewhere(opened.id) {
+            it.copy(categoryIds = listOf(first), projectId = app, remindAt = 500L)
+        }
+        val saved = notebook.save(IdeaDraft("Luz", "", listOf(second), video, remindAt = 900L), opened.id, opened)
+        assertEquals(remote, saved.contents.ideas.single())
+    }
+
+    @Test
+    fun aReminderThatFiredWithTheEditorOpenCanBeSetAgain() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val opened = notebook.save(IdeaDraft("Luz", "", remindAt = 100L), null).idea
+        clock = 200L
+        // Still pending: it has not been delivered yet.
+        assertEquals(100L, notebook.save(opened.asDraft(), opened.id, opened).idea.remindAt)
+        notebook.completeReminders(listOf(opened.id))
+        assertNull(notebook.save(opened.asDraft(), opened.id, opened).idea.remindAt)
+        assertEquals(500L, notebook.save(opened.asDraft().copy(remindAt = 500L), opened.id, opened).idea.remindAt)
+    }
+
+    @Test
+    fun savingAnIdeaDeletedElsewhereBringsItBack() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val category = notebook.createCategory("Cine")
+        val project = notebook.createProject("App")
+        val created = notebook.save(IdeaDraft("Luz", "", listOf(category.id), project.id, remindAt = 100L), null).idea
+        notebook.recordSubmission(created.id, "https://claude.ai/code/session_1")
+        val opened = notebook.toggleFavorite(created.id).ideas.single()
+        notebook.applySync { NotebookContents() }
+
+        clock = 20L
+        assertFailsWith<IllegalStateException> { notebook.save(IdeaDraft("Luz", ""), opened.id) }
+        val saved = notebook.save(opened.asDraft().copy(title = "Luz de otoño"), opened.id, opened)
+        val expected = opened.copy(title = "Luz de otoño", categoryIds = emptyList(), projectId = null, updatedAt = 20L)
+        assertEquals(expected, saved.idea)
+        assertEquals(listOf(expected), saved.contents.ideas)
+
+        // Its reminder may have fired before the idea was deleted.
+        notebook.delete(opened.id)
+        clock = 200L
+        assertNull(notebook.save(opened.asDraft(), opened.id, opened).idea.remindAt)
+
+        val completed = opened.copy(completion = IdeaCompletion(150L), remindAt = null)
+        notebook.delete(opened.id)
+        assertEquals(IdeaCompletion(150L), notebook.save(completed.asDraft(), completed.id, completed).idea.completion)
+    }
+
+    @Test
+    fun savesWithoutTheCategoriesAndProjectsThatNoLongerExist() = runTest {
+        val notebook = IdeaNotebook(MemoryRepository()) { 10L }
+        val (film, writing, video) = listOf("Cine", "Guion", "Vídeo").map { notebook.createCategory(it).id }
+        val (app, web) = listOf("App", "Web").map { notebook.createProject(it).id }
+        val opened = notebook.save(IdeaDraft("Luz", "", listOf(film, writing), app), null).idea
+        assertEquals(listOf(film, writing) to app, opened.categoryIds to opened.projectId)
+        notebook.deleteCategory(film)
+        notebook.deleteProject(app)
+
+        val untouched = notebook.save(opened.asDraft(), opened.id, opened).idea
+        assertEquals(listOf(writing) to null, untouched.categoryIds to untouched.projectId)
+        // Losing a deleted one is not a change made elsewhere, so what the user chose is kept.
+        val edited = notebook.save(IdeaDraft("Luz", "", listOf(film, writing, video), web), opened.id, opened).idea
+        assertEquals(listOf(writing, video) to web, edited.categoryIds to edited.projectId)
+
+        val added = notebook.save(IdeaDraft("Otra", "", listOf(film, video), app), null).idea
+        assertEquals(listOf(video) to null, added.categoryIds to added.projectId)
+    }
+
+    @Test
+    fun synchronizingWithoutChangesWritesNothing() = runTest {
+        val memory = MemoryRepository()
+        var writes = 0
+        val repository = object : IdeaRepository by memory {
+            override suspend fun replace(contents: NotebookContents) { writes++; memory.replace(contents) }
+        }
+        IdeaNotebook(memory).save(IdeaDraft("Luz", ""), null)
+        val stored = memory.load()
+
+        // The app may synchronize before the screen has loaded the notebook.
+        val notebook = IdeaNotebook(repository)
+        assertEquals(stored, notebook.applySync { it.copy(ideas = it.ideas.toList()) })
+        assertEquals(0, writes)
+        assertNull(notebook.contents.value)
+
+        val changed = notebook.applySync { contents -> contents.copy(ideas = contents.ideas.map { it.copy(favorite = true) }) }
+        assertEquals(1, writes)
+        assertTrue(changed.ideas.single().favorite)
+        assertEquals(changed, notebook.contents.value)
+        assertEquals(changed, notebook.load())
+    }
+
+    @Test
+    fun synchronizingWaitsForASaveInProgress() = runTest {
+        val memory = MemoryRepository()
+        val repository = object : IdeaRepository by memory {
+            override suspend fun replace(contents: NotebookContents) { delay(1_000); memory.replace(contents) }
+        }
+        val notebook = IdeaNotebook(repository) { 10L }
+        val saving = async { notebook.save(IdeaDraft("Luz", ""), null) }
+        val remote = Idea("remota", "Remota", "", favorite = false, createdAt = 1L, updatedAt = 1L)
+        val synchronizing = async { notebook.applySync { it.copy(ideas = it.ideas + remote) } }
+        assertEquals(listOf(saving.await().idea, remote), synchronizing.await().ideas)
+        assertEquals(synchronizing.await(), memory.load())
+    }
 }
+
+/** A change of one idea that arrives from another device; returns the idea as it is left. */
+private suspend fun IdeaNotebook.editElsewhere(id: String, change: (Idea) -> Idea): Idea =
+    applySync { contents -> contents.copy(ideas = contents.ideas.map { if (it.id == id) change(it) else it }) }
+        .ideas.first { it.id == id }
 
 /** Repository without I/O dispatching, so virtual time in runTest controls everything. */
 internal class MemoryRepository : IdeaRepository {

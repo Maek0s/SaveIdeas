@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
@@ -56,25 +54,25 @@ private fun IdeaCreationApp(
     val state by model.state.collectAsState()
     val contents by notebook.contents.collectAsState()
     // Sending a new idea saves it and leaves the editor open; from then on this is the idea being edited.
-    var savedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val saved = contents?.ideas?.find { it.id == savedId }
+    var opened by rememberOpenedIdea(contents?.ideas.orEmpty())
     LaunchedEffect(model) {
         if (notebook.contents.value == null) model.load()
     }
 
     NotebookTheme {
         IdeaEditor(
-            idea = saved,
+            opened = opened,
+            stored = contents?.ideas?.find { it.id == opened?.id },
             categories = contents?.categories.orEmpty(),
             projects = contents?.projects.orEmpty(),
             model = model,
             state = state,
             onClose = onFinish,
-            onSave = { draft -> model.save(draft, savedId)?.also { savedId = it.id } },
+            onSave = { draft -> model.save(draft, opened?.id, opened)?.also { opened = it } },
             onDelete = null,
             focusTitleOnOpen = overlay && (contents != null || state.error != null),
-            initialCategoryIds = saved?.categoryIds ?: initialCategoryIds,
-            initialProjectId = if (saved != null) saved.projectId else initialProjectId,
+            initialCategoryIds = initialCategoryIds,
+            initialProjectId = initialProjectId,
             defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
             onReminderChosen = onReminderChosen,
             overlay = overlay,

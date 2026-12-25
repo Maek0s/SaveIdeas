@@ -65,7 +65,7 @@ class IdeaDevelopmentTest {
         val notebook = notebook()
         val category = notebook.createCategory("App")
         val project = notebook.createProject("Recetario")
-        val idea = notebook.save(IdeaDraft("Luz", "Detalle", listOf(category.id), project.id), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", "Detalle", listOf(category.id), project.id), null).idea
         val sent = mutableListOf<IdeaForConnector>()
         val development = IdeaDevelopment(notebook, { sent += it; URL }, NoSettings, this)
 
@@ -80,7 +80,7 @@ class IdeaDevelopmentTest {
     @Test
     fun sendsOnlyOnceWhileTheFirstDeliveryIsPending() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val answer = CompletableDeferred<String>()
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; answer.await() }, NoSettings, this)
@@ -99,7 +99,7 @@ class IdeaDevelopmentTest {
     @Test
     fun keepsAnEditMadeWhileSending() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val answer = CompletableDeferred<String>()
         val development = IdeaDevelopment(notebook, { answer.await() }, NoSettings, this)
 
@@ -117,7 +117,7 @@ class IdeaDevelopmentTest {
     @Test
     fun keepsTheIdeaAndReportsTheFailure() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", "Detalle"), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", "Detalle"), null).idea
         var offline = true
         val connector = IdeaConnector { if (offline) throw SendRejected(SendFailure.Offline) else URL }
         val development = IdeaDevelopment(notebook, connector, NoSettings, this)
@@ -139,7 +139,7 @@ class IdeaDevelopmentTest {
         val repository = MemoryRepository()
         var clock = 10L
         val notebook = IdeaNotebook(repository) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         clock = 20L
         var storedWhenCalled: Idea? = null
         val development = IdeaDevelopment(notebook, { storedWhenCalled = repository.load().ideas.single(); URL }, NoSettings, this)
@@ -154,7 +154,7 @@ class IdeaDevelopmentTest {
     fun doesNotSendWhenTheUnconfirmedSendCannotBeSaved() = runTest {
         val repository = FailingRepository()
         val notebook = notebook(repository)
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
 
@@ -175,7 +175,7 @@ class IdeaDevelopmentTest {
     fun savesTheLinkAndClearsTheMarkBeforeTheDeliveryEnds() = runTest {
         val repository = MemoryRepository()
         val notebook = notebook(repository)
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val answer = CompletableDeferred<String>()
         val development = IdeaDevelopment(notebook, { answer.await() }, NoSettings, this)
         val storedWithoutDelivery = mutableListOf<Idea>()
@@ -195,7 +195,7 @@ class IdeaDevelopmentTest {
     fun asksForConfirmationAfterReopeningWhenTheResultIsUnknown() = runTest {
         val repository = MemoryRepository()
         val notebook = notebook(repository)
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val development = IdeaDevelopment(notebook, { throw SendRejected(SendFailure.Unknown) }, NoSettings, this)
         development.send(idea.id)
         runCurrent()
@@ -218,7 +218,7 @@ class IdeaDevelopmentTest {
     fun remembersASendThatWasInterruptedByClosingTheApp() = runTest {
         val repository = MemoryRepository()
         val notebook = notebook(repository)
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val answer = CompletableDeferred<String>()
         IdeaDevelopment(notebook, { answer.await() }, NoSettings, backgroundScope).send(idea.id)
         runCurrent()
@@ -235,7 +235,7 @@ class IdeaDevelopmentTest {
     fun keepsAskingForConfirmationWhenALaterSendIsRejected() = runTest {
         var clock = 10L
         val notebook = IdeaNotebook(MemoryRepository()) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var failure = SendFailure.Unknown
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; throw SendRejected(failure) }, NoSettings, this)
@@ -264,7 +264,7 @@ class IdeaDevelopmentTest {
     fun keepsTheMarkWhenItCannotBeRestored() = runTest {
         val repository = FailingRepository()
         val notebook = notebook(repository)
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var calls = 0
         val connector = IdeaConnector {
             calls++
@@ -287,7 +287,7 @@ class IdeaDevelopmentTest {
     @Test
     fun onlySendsAnIdeaAgainWhenConfirmed() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
         development.send(idea.id)
@@ -306,7 +306,7 @@ class IdeaDevelopmentTest {
     @Test
     fun doesNotSendAConfirmedIdeaTwiceWhileItIsPending() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; CompletableDeferred<String>().await() }, NoSettings, backgroundScope)
 
@@ -321,7 +321,7 @@ class IdeaDevelopmentTest {
     @Test
     fun doesNotSendAnIdeaDeletedBeforeItIsMarked() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
 
@@ -336,7 +336,7 @@ class IdeaDevelopmentTest {
     @Test
     fun doesNotSendACompletedIdea() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; throw SendRejected(SendFailure.Offline) }, NoSettings, this)
         development.send(idea.id)
@@ -355,8 +355,8 @@ class IdeaDevelopmentTest {
     fun doesNotSendAnIdeaCompletedBeforeItIsMarked() = runTest {
         var clock = 10L
         val notebook = IdeaNotebook(MemoryRepository()) { clock }
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
-        val unconfirmed = notebook.save(IdeaDraft("Sombra", ""), null).last()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
+        val unconfirmed = notebook.save(IdeaDraft("Sombra", ""), null).idea
         notebook.setUnconfirmedSend(unconfirmed.id)
         clock = 20L
         var calls = 0
@@ -377,7 +377,7 @@ class IdeaDevelopmentTest {
     @Test
     fun treatsAnUnexpectedErrorAsUnknown() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val development = IdeaDevelopment(notebook, { error("respuesta rara") }, NoSettings, this)
 
         development.send(idea.id)
@@ -389,7 +389,7 @@ class IdeaDevelopmentTest {
     @Test
     fun refusesATextOverTheLimitWithoutCallingTheConnector() = runTest {
         val notebook = notebook()
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val room = CONNECTOR_TEXT_LIMIT - IdeaForConnector(idea.id, "Luz", "", emptyList()).asText().length
         var calls = 0
         val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
@@ -412,7 +412,7 @@ class IdeaDevelopmentTest {
     fun saysThatClaudeReceivedTheIdeaWhenTheLinkCannotBeSaved() = runTest {
         val repository = FailingRepository()
         val notebook = notebook(repository)
-        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).idea
         val development = IdeaDevelopment(notebook, { repository.failing = true; URL }, NoSettings, this)
 
         development.send(idea.id)
@@ -425,8 +425,8 @@ class IdeaDevelopmentTest {
     @Test
     fun ignoresTheResultOfADeletedIdea() = runTest {
         val notebook = notebook()
-        val delivered = notebook.save(IdeaDraft("Luz", ""), null).single()
-        val failed = notebook.save(IdeaDraft("Sombra", ""), null).last()
+        val delivered = notebook.save(IdeaDraft("Luz", ""), null).idea
+        val failed = notebook.save(IdeaDraft("Sombra", ""), null).idea
         val answers = mapOf(delivered.id to CompletableDeferred<String>(), failed.id to CompletableDeferred())
         val development = IdeaDevelopment(notebook, { answers.getValue(it.id).await() }, NoSettings, this)
 

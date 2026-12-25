@@ -85,7 +85,7 @@ internal fun mergeIdeaText(base: Idea?, local: Idea, remote: Idea): IdeaTextMerg
 internal fun copyTitle(title: String): String =
     if (title.length + COPY_SUFFIX.length <= TITLE_LIMIT) title + COPY_SUFFIX else title
 
-private fun Idea.asCopy(id: String, now: Long) = Idea(
+internal fun Idea.asCopy(id: String, now: Long) = Idea(
     id = id,
     title = copyTitle(title),
     details = details,
@@ -101,7 +101,7 @@ private fun Idea.asCopy(id: String, now: Long) = Idea(
 private fun Idea.isEditOf(base: Idea) = copy(remindAt = null) != base.copy(remindAt = null)
 
 /** When both sides changed a value, the one that reached the server first stays. */
-private fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == base) local else remote
+internal fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == base) local else remote
 
 /** Everything but the text. */
 private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea): Idea {

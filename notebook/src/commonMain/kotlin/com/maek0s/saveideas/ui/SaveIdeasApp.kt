@@ -65,9 +65,8 @@ fun SaveIdeasApp(
     var completed by rememberSaveable { mutableStateOf(false) }
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Which editor is open; it stays the same when a new idea is stored or the editor goes on with a copy.
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Id of an idea that was saved while its NEW_IDEA editor stays open.
-    var createdId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var projectKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
@@ -77,6 +76,7 @@ fun SaveIdeasApp(
     var showConnection by rememberSaveable { mutableStateOf(false) }
     val keyRejected = development?.proposals?.keyRejected?.collectAsState()?.value == true
     val ideas = contents?.ideas.orEmpty()
+    var opened by rememberOpenedIdea(ideas)
     val categories = contents?.categories.orEmpty()
     val projects = contents?.projects.orEmpty()
     val categoryIndex = remember(categories) { categories.associate { it.id to it.name } }
@@ -95,12 +95,14 @@ fun SaveIdeasApp(
     }
     val filtered = if (completed) completedIdeas else pendingIdeas
     val activeCategory = categoryIndex[activeCategoryId]
-    fun editedId() = if (editorId == NEW_IDEA) createdId else editorId
+    fun openEditor(idea: Idea?) {
+        editorId = idea?.id ?: NEW_IDEA
+        opened = idea
+    }
     fun closeEditor() {
         editorId = null
-        createdId = null
+        opened = null
     }
-    val selected = ideas.find { it.id == editedId() }
     val projectHeading = when (activeProject) {
         ProjectFilter.All -> null
         ProjectFilter.Unassigned -> "Sin proyecto"
@@ -114,10 +116,11 @@ fun SaveIdeasApp(
     LaunchedEffect(model) { model.load() }
     LaunchedEffect(openIdeaId, contents != null) {
         if (openIdeaId != null && contents != null) {
-            if (ideas.any { it.id == openIdeaId } && editorId == null) {
+            val idea = ideas.find { it.id == openIdeaId }
+            if (idea != null && editorId == null) {
                 showCategories = false; manageCategories = false; showProjects = false; manageProjects = false
                 showConnection = false
-                editorId = openIdeaId
+                openEditor(idea)
             }
             onIdeaOpened()
         }
@@ -129,26 +132,28 @@ fun SaveIdeasApp(
 
     NotebookTheme {
         when {
-            editorId == NEW_IDEA || selected != null -> key(editorId) {
+            // Stays open if the idea is deleted elsewhere: saving brings it back.
+            editorId == NEW_IDEA || opened != null && contents != null -> key(editorId) {
+                val stored = ideas.find { it.id == opened?.id }
+                val shown = stored ?: opened
                 IdeaEditor(
-                    idea = selected,
+                    opened = opened,
+                    stored = stored,
                     categories = categories,
                     projects = projects,
                     model = model,
                     state = state,
                     onClose = { model.clearError(); closeEditor() },
-                    onSave = { draft ->
-                        model.save(draft, editedId())?.also { if (editorId == NEW_IDEA) createdId = it.id }
-                    },
-                    onDelete = selected?.let { idea ->
+                    onSave = { draft -> model.save(draft, opened?.id, opened)?.also { opened = it } },
+                    onDelete = shown?.let { idea ->
                         { scope.launch { if (model.delete(idea.id)) closeEditor() }; Unit }
                     },
                     // Follows the idea on screen, so the button does what it says even if the idea has just changed.
-                    onComplete = selected?.let { shown ->
-                        { saved -> if (shown.completion == null) model.complete(saved.id) else model.reopen(saved.id) }
+                    onComplete = shown?.let { idea ->
+                        { saved -> if (idea.completion == null) model.complete(saved.id) else model.reopen(saved.id) }
                     },
-                    initialCategoryIds = selected?.categoryIds ?: listOfNotNull(activeCategoryId),
-                    initialProjectId = if (selected != null) selected.projectId else activeProjectId,
+                    initialCategoryIds = listOfNotNull(activeCategoryId),
+                    initialProjectId = activeProjectId,
                     defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
                     onReminderChosen = onReminderChosen,
                     handleBack = handleBack,
@@ -201,7 +206,7 @@ fun SaveIdeasApp(
                 NotebookButton("Nueva idea", {
                     model.clearError()
                     completed = false
-                    if (openNewIdea == null) editorId = NEW_IDEA else openNewIdea(activeCategoryId, activeProjectId)
+                    if (openNewIdea == null) openEditor(null) else openNewIdea(activeCategoryId, activeProjectId)
                 }, enabled = contents != null && !state.busy, icon = Glyph.Plus)
             }) {
                 handleBack(completed) { completed = false }
@@ -308,7 +313,7 @@ fun SaveIdeasApp(
                         items(filtered, key = Idea::id) { idea ->
                             IdeaRow(
                                 idea, idea.categoryIds.mapNotNull(categoryIndex::get), !state.busy,
-                                onOpen = { model.clearError(); editorId = idea.id },
+                                onOpen = { model.clearError(); openEditor(idea) },
                                 onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
                                 project = if (activeProject == ProjectFilter.All) idea.projectId?.let(projectIndex::get) else null,
                             )

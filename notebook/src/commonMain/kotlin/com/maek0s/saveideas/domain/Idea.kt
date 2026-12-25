@@ -42,6 +42,9 @@ data class IdeaDraft(
     val remindAt: Long? = null,
 )
 
+/** What an editor shows of the idea. */
+internal fun Idea.asDraft() = IdeaDraft(title, details, categoryIds, projectId, remindAt)
+
 /** Project filter for the notebook: every idea, only ideas without a project, or one project. */
 sealed interface ProjectFilter {
     data object All : ProjectFilter
