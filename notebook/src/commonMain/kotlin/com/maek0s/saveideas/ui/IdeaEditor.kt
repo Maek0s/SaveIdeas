@@ -99,6 +99,8 @@ internal fun IdeaEditor(
     val projectIds = remember(projects) { projects.mapTo(mutableSetOf(), IdeaProject::id) }
     val selectedProjectId = projectId?.takeIf(projectIds::contains)
     val completion = idea?.completion
+    val signedIn = sync?.sync?.account?.user?.collectAsState()?.value != null
+    val confirmingAccount = sync?.sync?.confirmAccount?.collectAsState()?.value == true
     val sending = idea != null && development != null &&
         development.deliveries.collectAsState().value[idea.id] == Delivery.Sending
 
@@ -336,7 +338,7 @@ internal fun IdeaEditor(
                 val resending = confirm == Confirmation.Resend
                 NotebookText(
                     when {
-                        deleting -> "La idea se eliminará de este dispositivo."
+                        deleting -> deletionNotice(signedIn, confirmingAccount)
                         resending -> "Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
                         else -> "Perderás los cambios que todavía no has guardado."
                     },

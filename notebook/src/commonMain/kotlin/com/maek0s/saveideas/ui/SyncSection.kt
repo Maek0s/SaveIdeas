@@ -59,6 +59,13 @@ private fun shortTitle(title: String): String {
     return (if (start.last().isHighSurrogate()) start.dropLast(1) else start).trimEnd() + "…"
 }
 
+/**
+ * With an account, also when it is offline or expired, the deletion ends up reaching the other devices. While
+ * [confirming] another account nothing is sent to it.
+ */
+internal fun deletionNotice(signedIn: Boolean, confirming: Boolean): String =
+    if (signedIn && !confirming) "La idea se eliminará de todos tus dispositivos." else "La idea se eliminará de este dispositivo."
+
 /** Google may not give the [email]. */
 internal fun otherAccountNotice(email: String): String =
     "Las ideas de este dispositivo se subirán a ${email.ifBlank { "otra cuenta" }}."

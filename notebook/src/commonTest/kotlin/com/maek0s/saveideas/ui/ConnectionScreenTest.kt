@@ -162,6 +162,14 @@ class ConnectionScreenTest {
         assertEquals("Las ideas de este dispositivo se subirán a otra cuenta.", otherAccountNotice(""))
     }
 
+    @Test
+    fun deletingAnIdeaSaysWhereItDisappears() {
+        val here = "La idea se eliminará de este dispositivo."
+        assertEquals(here, deletionNotice(signedIn = false, confirming = false))
+        assertEquals("La idea se eliminará de todos tus dispositivos.", deletionNotice(signedIn = true, confirming = false))
+        assertEquals(here, deletionNotice(signedIn = true, confirming = true))
+    }
+
     private class Access(test: TestScope, user: String? = null) {
         val account = MemoryAccount(user)
         val sync = NotebookSync(
