@@ -64,11 +64,25 @@ Con la sincronización, el cuaderno es el mismo en Android y en Windows: entras 
 2. Activa el [acceso con Google](https://supabase.com/docs/guides/auth/social-login/auth-google) en Supabase.
 3. En las direcciones de redirección permitidas de Supabase, añade `saveideas://auth-callback` y `http://127.0.0.1:*/auth-callback/*`.
 4. Copia `sync.properties.example` como `sync.properties` y escribe la dirección de tu proyecto y su clave pública, nunca la secreta. Git ignora ese archivo.
-5. [Compila la app](#compilar-y-ejecutar) para cada dispositivo añadiendo `-PpersonalSync=true` a la orden de Gradle. Por ejemplo: `.\gradlew.bat :androidApp:assembleDebug -PpersonalSync=true`.
-6. Abre **Conexión** en SaveIdeas y pulsa **Entrar con Google** en cada dispositivo.
+5. [Compila la app](#compilar-y-ejecutar) para cada dispositivo con `-PpersonalSync=true`:
+
+   ```powershell
+   # Android
+   .\gradlew.bat :androidApp:assembleDebug -PpersonalSync=true
+
+   # Windows
+   .\gradlew.bat :notebook:packageMsi -PpersonalSync=true
+   ```
+
+6. Instala las dos. Si ya tenías una descarga de esta página, lee antes [cómo cambiarla](#cambiar-una-descarga-por-tu-compilación). Después, pulsa **Conexión** y **Entrar con Google** en cada dispositivo, con la misma cuenta.
 7. Después de crear así tu cuenta, desactiva en Supabase el registro de usuarios nuevos para que nadie más pueda entrar.
 
-Al cerrar sesión, las ideas se quedan en el dispositivo. Si instalas encima una descarga de esta página, también las conservas, pero dejan de sincronizarse.
+Al cerrar sesión, las ideas se quedan en el dispositivo.
+
+### Cambiar una descarga por tu compilación
+
+- **Android. Desinstalar SaveIdeas borra las ideas de ese móvil y no se pueden recuperar.** Tu compilación lleva tu propia firma, distinta de la de las descargas, así que Android no deja instalar una encima de la otra: habría que desinstalar antes, y la app no tiene forma de exportar las ideas. Si las tienes en la app descargada, no la desinstales salvo que ya no las necesites. Lo mismo ocurre al volver de tu compilación a una descarga; en ese caso, las ideas ya sincronizadas siguen en tu Supabase y en el PC.
+- **Windows.** Windows no instala tu compilación encima de una descarga de la misma versión, ni al revés. Desinstala primero la que tengas: tu cuaderno se queda en `%LOCALAPPDATA%\SaveIdeas` y la otra lo abre. Con una descarga, las ideas dejan de sincronizarse.
 
 ## Ideas de ejemplo
 
