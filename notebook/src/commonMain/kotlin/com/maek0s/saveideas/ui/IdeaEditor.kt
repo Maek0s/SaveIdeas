@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
@@ -28,9 +29,9 @@ import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
 import kotlinx.coroutines.launch
 
-private enum class Confirmation { Discard, Delete }
+private enum class Confirmation { Discard, Delete, Resend }
 
-private enum class Managing { Categories, Projects, NewProject }
+private enum class Managing { Categories, Projects, NewProject, Connection }
 
 @Composable
 internal fun IdeaEditor(
@@ -40,7 +41,7 @@ internal fun IdeaEditor(
     model: NotebookModel,
     state: NotebookState,
     onClose: () -> Unit,
-    onSave: (IdeaDraft) -> Unit,
+    onSave: suspend (IdeaDraft) -> Idea?,
     onDelete: (() -> Unit)?,
     focusTitleOnOpen: Boolean = false,
     initialCategoryIds: List<String> = idea?.categoryIds.orEmpty(),
@@ -49,6 +50,8 @@ internal fun IdeaEditor(
     onReminderChosen: () -> Unit = {},
     overlay: Boolean = false,
     handleBack: NotebookBackHandler = { _, _ -> },
+    development: IdeaDevelopment? = null,
+    openConversation: (String) -> Unit = {},
 ) {
     val (busy, error) = state
     val scope = rememberCoroutineScope()
@@ -89,6 +92,10 @@ internal fun IdeaEditor(
             )
             return
         }
+        Managing.Connection -> if (development != null) {
+            ConnectionScreen(development.settings, onClose = { managing = null }, handleBack = handleBack)
+            return
+        }
         null -> Unit
     }
 
@@ -102,18 +109,36 @@ internal fun IdeaEditor(
             else -> onClose()
         }
     }
-    val save = {
-        if (title.isBlank()) {
-            titleError = true
-            titleFocus.requestFocus()
-        } else {
-            onSave(IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt))
+    fun requireTitle(): Boolean {
+        if (title.isNotBlank()) return true
+        titleError = true
+        titleFocus.requestFocus()
+        return false
+    }
+    fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt)
+    val save: () -> Unit = {
+        if (requireTitle()) scope.launch { if (onSave(draft()) != null) onClose() }
+    }
+    fun send(development: IdeaDevelopment) {
+        if (!requireTitle()) return
+        if (development.settings.address.value == null) {
+            model.clearError()
+            managing = Managing.Connection
+            return
         }
-        Unit
+        scope.launch {
+            val saved = onSave(draft()) ?: return@launch
+            // What is on screen is now what is stored, so closing has nothing to discard.
+            title = saved.title
+            details = saved.details
+            remindAt = saved.remindAt
+            development.send(saved.id)
+        }
     }
     val heading = when {
         confirm == Confirmation.Delete -> "¿Eliminar esta idea?"
         confirm == Confirmation.Discard -> "¿Descartar los cambios?"
+        confirm == Confirmation.Resend -> "¿Enviar de nuevo?"
         else -> if (idea == null) null else "Editar idea"
     }
     val scroll = if (confirm == null) editorScroll else confirmationScroll
@@ -221,6 +246,18 @@ internal fun IdeaEditor(
                         }
                     }
                 }
+                if (development != null) {
+                    DevelopmentSection(
+                        idea, development, enabled = !busy,
+                        onConnection = {
+                            model.clearError()
+                            managing = Managing.Connection
+                        },
+                        onSend = { send(development) },
+                        onResend = { if (requireTitle()) confirm = Confirmation.Resend },
+                        openConversation = openConversation,
+                    )
+                }
                 EditorError(error)
                 if (onDelete != null) {
                     NotebookDivider()
@@ -231,20 +268,31 @@ internal fun IdeaEditor(
                 }
             } else {
                 val deleting = confirm == Confirmation.Delete
+                val resending = confirm == Confirmation.Resend
                 NotebookText(
-                    if (deleting) "La idea se eliminará de este dispositivo."
-                    else "Perderás los cambios que todavía no has guardado.",
+                    when {
+                        deleting -> "La idea se eliminará de este dispositivo."
+                        resending -> "Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
+                        else -> "Perderás los cambios que todavía no has guardado."
+                    },
                     color = colors.secondary,
                 )
                 EditorError(error)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NotebookButton("Volver a la idea", { confirm = null }, enabled = !busy, style = ActionStyle.Secondary)
-                    NotebookButton(
-                        if (!deleting) "Descartar cambios" else if (busy) "Eliminando…" else "Eliminar idea",
-                        { if (deleting) onDelete?.invoke() else onClose() },
-                        enabled = !busy,
-                        style = ActionStyle.Destructive,
-                    )
+                    if (resending) {
+                        NotebookButton("Enviar de nuevo", {
+                            confirm = null
+                            development?.let(::send)
+                        }, enabled = !busy)
+                    } else {
+                        NotebookButton(
+                            if (!deleting) "Descartar cambios" else if (busy) "Eliminando…" else "Eliminar idea",
+                            { if (deleting) onDelete?.invoke() else onClose() },
+                            enabled = !busy,
+                            style = ActionStyle.Destructive,
+                        )
+                    }
                 }
             }
         }

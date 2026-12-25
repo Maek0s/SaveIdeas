@@ -1,6 +1,7 @@
 package com.maek0s.saveideas.ui
 
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
@@ -23,8 +24,13 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
     suspend fun load(): Boolean =
         run("No se pudo abrir el cuaderno. Vuelve a intentarlo.") { notebook.load() } != null
 
-    suspend fun save(draft: IdeaDraft, id: String?): Boolean =
-        run("No se pudieron guardar los cambios. Vuelve a intentarlo.") { notebook.save(draft, id) } != null
+    /** The idea as it was stored, or null when it could not be saved. */
+    suspend fun save(draft: IdeaDraft, id: String?): Idea? =
+        run("No se pudieron guardar los cambios. Vuelve a intentarlo.") {
+            val ideas = notebook.save(draft, id)
+            // New ideas are added at the end.
+            if (id == null) ideas.last() else ideas.first { it.id == id }
+        }
 
     suspend fun toggleFavorite(id: String): Boolean =
         run("No se pudo actualizar la idea. Vuelve a intentarlo.") { notebook.toggleFavorite(id) } != null

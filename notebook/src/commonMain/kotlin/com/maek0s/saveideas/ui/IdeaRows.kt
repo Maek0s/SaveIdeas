@@ -44,6 +44,12 @@ internal fun EmptyNotebook(searching: Boolean, favorites: Boolean, categoryFilte
     }
 }
 
+/** "24/12/2026", in the device's time zone. */
+internal fun shortDate(millis: Long): String {
+    val local = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return "${local.day}/${local.month.ordinal + 1}/${local.year}"
+}
+
 @Composable
 internal fun IdeaRow(
     idea: Idea,
@@ -58,10 +64,7 @@ internal fun IdeaRow(
     val focused by interactions.collectIsFocusedAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val date = remember(idea.updatedAt) {
-        val local = Instant.fromEpochMilliseconds(idea.updatedAt).toLocalDateTime(TimeZone.currentSystemDefault())
-        "${local.day}/${local.month.ordinal + 1}/${local.year}"
-    }
+    val date = remember(idea.updatedAt) { shortDate(idea.updatedAt) }
 
     Row(
         Modifier.fillMaxWidth().background(when {
@@ -81,6 +84,9 @@ internal fun IdeaRow(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NotebookText(date, role = TextRole.Caption, color = colors.secondary)
+                if (idea.submission != null) {
+                    NotebookText("En desarrollo", role = TextRole.Caption, color = colors.brandText, maxLines = 1)
+                }
                 idea.remindAt?.let { remindAt ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Mark(Glyph.Bell, colors.brandText, Modifier.size(13.dp))

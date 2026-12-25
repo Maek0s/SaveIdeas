@@ -29,11 +29,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 internal enum class ActionStyle { Primary, Secondary, Destructive, Quiet }
+
+/** What a [NotebookField] holds, which decides its keyboard and whether it is hidden. */
+internal enum class FieldKind { Text, Address, Secret }
 
 @Composable
 internal fun NotebookButton(
@@ -150,6 +157,7 @@ internal fun NotebookField(
     onClear: (() -> Unit)? = null,
     underlined: Boolean = false,
     textRole: TextRole = TextRole.Body,
+    kind: FieldKind = FieldKind.Text,
 ) {
     val colors = notebookColors
     var focused by remember { mutableStateOf(false) }
@@ -169,6 +177,7 @@ internal fun NotebookField(
             modifier = modifier.onFocusChanged { focused = it.isFocused }.semantics(mergeDescendants = true) {
                 contentDescription = label
                 if (issue != null) error(issue)
+                if (kind == FieldKind.Secret) password()
             },
             readOnly = readOnly,
             singleLine = maxLines == 1,
@@ -176,9 +185,14 @@ internal fun NotebookField(
             maxLines = maxLines,
             textStyle = textRole.style.copy(color = colors.text),
             cursorBrush = SolidColor(colors.focus),
-            keyboardOptions = KeyboardOptions(
-                capitalization = if (visibleLabel || underlined) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
-            ),
+            keyboardOptions = when (kind) {
+                FieldKind.Text -> KeyboardOptions(
+                    capitalization = if (visibleLabel || underlined) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                )
+                FieldKind.Address -> exactTextKeyboard(KeyboardType.Uri)
+                FieldKind.Secret -> exactTextKeyboard(KeyboardType.Password)
+            },
+            visualTransformation = if (kind == FieldKind.Secret) PasswordVisualTransformation() else VisualTransformation.None,
             decorationBox = { inner ->
                 Column {
                     val frame = if (underlined) Modifier else {
@@ -217,6 +231,10 @@ internal fun NotebookField(
         }
     }
 }
+
+/** A keyboard that leaves what is typed untouched. */
+private fun exactTextKeyboard(type: KeyboardType) =
+    KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = type)
 
 @Composable
 internal fun NotebookDivider() {

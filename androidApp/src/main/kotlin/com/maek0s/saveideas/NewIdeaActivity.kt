@@ -14,14 +14,16 @@ class NewIdeaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val notebook = (application as SaveIdeasApplication).notebook
+        val app = application as SaveIdeasApplication
         val categoryId = intent.getStringExtra(CATEGORY_ID)
         val projectId = intent.getStringExtra(PROJECT_ID)
         setContent {
             NewIdeaApp(
-                notebook, categoryId, projectId, onFinish = ::finish,
+                app.notebook, categoryId, projectId, onFinish = ::finish,
                 handleBack = { enabled, onBack -> BackHandler(enabled, onBack) },
                 onReminderChosen = ::requestReminderPermission,
+                development = app.development,
+                openConversation = ::openConversation,
             )
         }
     }

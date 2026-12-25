@@ -1,8 +1,12 @@
 package com.maek0s.saveideas
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -10,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.maek0s.saveideas.claude.isConversation
 import com.maek0s.saveideas.reminder.requestReminderPermission
 import com.maek0s.saveideas.ui.SaveIdeasApp
 
@@ -21,10 +26,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) ideaToOpen = intent.getStringExtra(IDEA_ID)
-        val notebook = (application as SaveIdeasApplication).notebook
+        val app = application as SaveIdeasApplication
         setContent {
             SaveIdeasApp(
-                notebook = notebook,
+                notebook = app.notebook,
                 openNewIdea = { categoryId, projectId ->
                     startActivity(NewIdeaActivity.intent(this@MainActivity, categoryId, projectId))
                 },
@@ -32,6 +37,8 @@ class MainActivity : ComponentActivity() {
                 openIdeaId = ideaToOpen,
                 onIdeaOpened = { ideaToOpen = null },
                 handleBack = { enabled, onBack -> BackHandler(enabled, onBack) },
+                development = app.development,
+                openConversation = ::openConversation,
             )
         }
     }
@@ -48,5 +55,15 @@ class MainActivity : ComponentActivity() {
             Intent(context, MainActivity::class.java)
                 .putExtra(IDEA_ID, ideaId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+}
+
+/** Opens a saved conversation; anything that is not a Claude page is ignored. */
+internal fun Activity.openConversation(url: String) {
+    if (!isConversation(url)) return
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, "No hay ninguna app que pueda abrir la conversación.", Toast.LENGTH_LONG).show()
     }
 }

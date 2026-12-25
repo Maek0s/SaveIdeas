@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ProjectFilter
@@ -52,6 +53,8 @@ fun SaveIdeasApp(
     openIdeaId: String? = null,
     onIdeaOpened: () -> Unit = {},
     handleBack: NotebookBackHandler = { _, _ -> },
+    development: IdeaDevelopment? = null,
+    openConversation: (String) -> Unit = {},
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
@@ -61,6 +64,8 @@ fun SaveIdeasApp(
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Id of an idea that was saved while its NEW_IDEA editor stays open.
+    var createdId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var projectKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
@@ -82,7 +87,12 @@ fun SaveIdeasApp(
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject)
     }
     val activeCategory = categoryIndex[activeCategoryId]
-    val selected = ideas.find { it.id == editorId }
+    fun editedId() = if (editorId == NEW_IDEA) createdId else editorId
+    fun closeEditor() {
+        editorId = null
+        createdId = null
+    }
+    val selected = ideas.find { it.id == editedId() }
     val heading = when (activeProject) {
         ProjectFilter.All -> if (favorites) "Favoritas" else "Ideas"
         ProjectFilter.Unassigned -> "Sin proyecto"
@@ -113,18 +123,20 @@ fun SaveIdeasApp(
                     projects = projects,
                     model = model,
                     state = state,
-                    onClose = { model.clearError(); editorId = null },
+                    onClose = { model.clearError(); closeEditor() },
                     onSave = { draft ->
-                        scope.launch { if (model.save(draft, selected?.id)) editorId = null }
+                        model.save(draft, editedId())?.also { if (editorId == NEW_IDEA) createdId = it.id }
                     },
                     onDelete = selected?.let { idea ->
-                        { scope.launch { if (model.delete(idea.id)) editorId = null }; Unit }
+                        { scope.launch { if (model.delete(idea.id)) closeEditor() }; Unit }
                     },
                     initialCategoryIds = selected?.categoryIds ?: listOfNotNull(activeCategoryId),
                     initialProjectId = if (selected != null) selected.projectId else activeProjectId,
                     defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
                     onReminderChosen = onReminderChosen,
                     handleBack = handleBack,
+                    development = development,
+                    openConversation = openConversation,
                 )
             }
             manageCategories -> {
