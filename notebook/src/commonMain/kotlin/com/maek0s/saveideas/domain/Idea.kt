@@ -20,6 +20,8 @@ data class Idea(
     /** Epoch millis when the user wants to be reminded of this idea; null when there is no reminder. */
     val remindAt: Long? = null,
     val submission: IdeaSubmission? = null,
+    /** Epoch millis when a send started whose result is not known; null otherwise. */
+    val unconfirmedSendAt: Long? = null,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )

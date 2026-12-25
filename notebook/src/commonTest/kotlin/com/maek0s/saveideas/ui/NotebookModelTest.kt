@@ -36,18 +36,33 @@ class NotebookModelTest {
 
     @Test
     fun offersToSendOrResendDependingOnWhatIsKnown() {
-        assertEquals(SendButton.Send, sendButton(sent = false, delivery = null))
-        assertEquals(SendButton.Resend, sendButton(sent = true, delivery = null))
-        assertEquals(SendButton.Sending, sendButton(sent = false, delivery = Delivery.Sending))
-        assertEquals(SendButton.Sending, sendButton(sent = true, delivery = Delivery.Sending))
+        assertEquals(SendButton.Send, sendButton(sent = false, unconfirmed = false, delivery = null))
+        assertEquals(SendButton.Resend, sendButton(sent = true, unconfirmed = false, delivery = null))
+        assertEquals(SendButton.Sending, sendButton(sent = false, unconfirmed = false, delivery = Delivery.Sending))
+        assertEquals(SendButton.Sending, sendButton(sent = true, unconfirmed = false, delivery = Delivery.Sending))
         for (failure in SendFailure.entries) {
             val doubtful = failure == SendFailure.Unknown || failure == SendFailure.LinkNotSaved
             assertEquals(
                 if (doubtful) SendButton.Resend else SendButton.Send,
-                sendButton(sent = false, delivery = Delivery.Failed(failure)),
+                sendButton(sent = false, unconfirmed = false, delivery = Delivery.Failed(failure)),
                 failure.name,
             )
-            assertEquals(SendButton.Resend, sendButton(sent = true, delivery = Delivery.Failed(failure)), failure.name)
+            assertEquals(SendButton.Resend, sendButton(sent = true, unconfirmed = false, delivery = Delivery.Failed(failure)), failure.name)
+        }
+    }
+
+    @Test
+    fun asksBeforeSendingAnIdeaWithAnUnconfirmedSend() {
+        assertEquals(SendButton.Resend, sendButton(sent = false, unconfirmed = true, delivery = null))
+        assertEquals(SendButton.Sending, sendButton(sent = false, unconfirmed = true, delivery = Delivery.Sending))
+        assertEquals(SendFailure.Unknown, visibleFailure(unconfirmed = true, delivery = null))
+        assertNull(visibleFailure(unconfirmed = true, delivery = Delivery.Sending))
+        assertNull(visibleFailure(unconfirmed = false, delivery = null))
+        for (failure in SendFailure.entries) {
+            val delivery = Delivery.Failed(failure)
+            assertEquals(SendButton.Resend, sendButton(sent = false, unconfirmed = true, delivery = delivery), failure.name)
+            assertEquals(failure, visibleFailure(unconfirmed = true, delivery = delivery))
+            assertEquals(failure, visibleFailure(unconfirmed = false, delivery = delivery))
         }
     }
 

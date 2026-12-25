@@ -218,6 +218,7 @@ class NotebookTest {
             }
             val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 30L }
             assertEquals(null, notebook.load().ideas.single().submission)
+            assertEquals(null, notebook.load().ideas.single().unconfirmedSendAt)
             notebook.toggleFavorite("a")
             assertTrue(disk.read(file) { readUtf8() }.startsWith("""{"schema":4,"""))
             assertEquals("Luz", notebook.load().ideas.single().title)
@@ -241,6 +242,30 @@ class NotebookTest {
         assertEquals(30L, edited.updatedAt)
         notebook.delete(idea.id)
         assertTrue(notebook.recordSubmission(idea.id, "https://claude.ai/code/session_2").ideas.isEmpty())
+    }
+
+    @Test
+    fun remembersAnUnconfirmedSendUntilItsSubmissionIsRecorded() = runTest {
+        val disk = FakeFileSystem()
+        val directory = "/notebook".toPath()
+        var clock = 10L
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val other = notebook.save(IdeaDraft("Sombra", ""), null).last()
+        clock = 20L
+        notebook.setUnconfirmedSend(idea.id)
+        val reopened = IdeaNotebook(JsonIdeaRepository(directory, disk))
+        assertEquals(listOf(idea.copy(unconfirmedSendAt = 20L), other), reopened.load().ideas)
+
+        clock = 30L
+        assertEquals(20L, notebook.save(IdeaDraft("Luz de otoño", ""), idea.id).first().unconfirmedSendAt)
+        assertEquals(null, notebook.setUnconfirmedSend(idea.id, null).ideas.first().unconfirmedSendAt)
+        notebook.setUnconfirmedSend(idea.id, 20L)
+        val submitted = notebook.recordSubmission(idea.id, "https://claude.ai/code/session_1").ideas.first()
+        assertEquals(null, submitted.unconfirmedSendAt)
+        assertEquals(IdeaSubmission("https://claude.ai/code/session_1", 30L), submitted.submission)
+
+        assertEquals(listOf(submitted, other), notebook.setUnconfirmedSend("missing").ideas)
     }
 }
 

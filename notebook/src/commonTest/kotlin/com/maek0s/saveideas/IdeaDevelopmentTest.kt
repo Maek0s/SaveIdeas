@@ -11,15 +11,19 @@ import com.maek0s.saveideas.application.IdeaRepository
 import com.maek0s.saveideas.application.SendFailure
 import com.maek0s.saveideas.application.SendRejected
 import com.maek0s.saveideas.application.asText
+import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -131,6 +135,205 @@ class IdeaDevelopmentTest {
     }
 
     @Test
+    fun marksTheIdeaAsUnconfirmedBeforeCallingTheConnector() = runTest {
+        val repository = MemoryRepository()
+        var clock = 10L
+        val notebook = IdeaNotebook(repository) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        clock = 20L
+        var storedWhenCalled: Idea? = null
+        val development = IdeaDevelopment(notebook, { storedWhenCalled = repository.load().ideas.single(); URL }, NoSettings, this)
+
+        development.send(idea.id)
+        runCurrent()
+
+        assertEquals(idea.copy(unconfirmedSendAt = 20L), storedWhenCalled)
+    }
+
+    @Test
+    fun doesNotSendWhenTheUnconfirmedSendCannotBeSaved() = runTest {
+        val repository = FailingRepository()
+        val notebook = notebook(repository)
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
+
+        repository.failing = true
+        development.send(idea.id)
+        runCurrent()
+
+        assertEquals(0, calls)
+        assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.NotSaved)), development.deliveries.value)
+
+        repository.failing = false
+        development.send(idea.id)
+        runCurrent()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun savesTheLinkAndClearsTheMarkBeforeTheDeliveryEnds() = runTest {
+        val repository = MemoryRepository()
+        val notebook = notebook(repository)
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val answer = CompletableDeferred<String>()
+        val development = IdeaDevelopment(notebook, { answer.await() }, NoSettings, this)
+        val storedWithoutDelivery = mutableListOf<Idea>()
+
+        development.send(idea.id)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            development.deliveries.collect { if (idea.id !in it) storedWithoutDelivery += repository.load().ideas.single() }
+        }
+        runCurrent()
+        answer.complete(URL)
+        runCurrent()
+
+        assertEquals(listOf(idea.copy(submission = IdeaSubmission(URL, 10L))), storedWithoutDelivery)
+    }
+
+    @Test
+    fun asksForConfirmationAfterReopeningWhenTheResultIsUnknown() = runTest {
+        val repository = MemoryRepository()
+        val notebook = notebook(repository)
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val development = IdeaDevelopment(notebook, { throw SendRejected(SendFailure.Unknown) }, NoSettings, this)
+        development.send(idea.id)
+        runCurrent()
+
+        val reopenedNotebook = notebook(repository).also { it.load() }
+        var calls = 0
+        val reopened = IdeaDevelopment(reopenedNotebook, { calls++; URL }, NoSettings, this)
+        reopened.send(idea.id)
+        runCurrent()
+        assertEquals(0, calls)
+        assertTrue(reopened.deliveries.value.isEmpty())
+
+        reopened.send(idea.id, confirmed = true)
+        runCurrent()
+        assertEquals(1, calls)
+        assertEquals(idea.copy(submission = IdeaSubmission(URL, 10L)), repository.load().ideas.single())
+    }
+
+    @Test
+    fun remembersASendThatWasInterruptedByClosingTheApp() = runTest {
+        val repository = MemoryRepository()
+        val notebook = notebook(repository)
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val answer = CompletableDeferred<String>()
+        IdeaDevelopment(notebook, { answer.await() }, NoSettings, backgroundScope).send(idea.id)
+        runCurrent()
+
+        val reopenedNotebook = notebook(repository)
+        assertEquals(10L, reopenedNotebook.load().ideas.single().unconfirmedSendAt)
+        var calls = 0
+        IdeaDevelopment(reopenedNotebook, { calls++; URL }, NoSettings, this).send(idea.id)
+        runCurrent()
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun keepsAskingForConfirmationWhenALaterSendIsRejected() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var failure = SendFailure.Unknown
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; throw SendRejected(failure) }, NoSettings, this)
+
+        development.send(idea.id)
+        runCurrent()
+        development.send(idea.id)
+        runCurrent()
+        assertEquals(1, calls)
+
+        clock = 20L
+        failure = SendFailure.Offline
+        development.send(idea.id, confirmed = true)
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.Offline)), development.deliveries.value)
+        assertEquals(10L, notebook.load().ideas.single().unconfirmedSendAt)
+
+        development.send(idea.id)
+        runCurrent()
+        assertEquals(2, calls)
+        assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.Offline)), development.deliveries.value)
+    }
+
+    @Test
+    fun keepsTheMarkWhenItCannotBeRestored() = runTest {
+        val repository = FailingRepository()
+        val notebook = notebook(repository)
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var calls = 0
+        val connector = IdeaConnector {
+            calls++
+            repository.failing = true
+            throw SendRejected(SendFailure.Offline)
+        }
+        val development = IdeaDevelopment(notebook, connector, NoSettings, this)
+
+        development.send(idea.id)
+        runCurrent()
+        assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.Offline)), development.deliveries.value)
+        assertEquals(10L, notebook.load().ideas.single().unconfirmedSendAt)
+
+        repository.failing = false
+        development.send(idea.id)
+        runCurrent()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun onlySendsAnIdeaAgainWhenConfirmed() = runTest {
+        val notebook = notebook()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
+        development.send(idea.id)
+        runCurrent()
+
+        development.send(idea.id)
+        runCurrent()
+        assertEquals(1, calls)
+        assertTrue(development.deliveries.value.isEmpty())
+
+        development.send(idea.id, confirmed = true)
+        runCurrent()
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun doesNotSendAConfirmedIdeaTwiceWhileItIsPending() = runTest {
+        val notebook = notebook()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; CompletableDeferred<String>().await() }, NoSettings, backgroundScope)
+
+        repeat(2) { development.send(idea.id, confirmed = true) }
+        runCurrent()
+        development.send(idea.id, confirmed = true)
+        runCurrent()
+
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun doesNotSendAnIdeaDeletedBeforeItIsMarked() = runTest {
+        val notebook = notebook()
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
+
+        development.send(idea.id)
+        notebook.delete(idea.id)
+        runCurrent()
+
+        assertEquals(0, calls)
+        assertTrue(development.deliveries.value.isEmpty())
+    }
+
+    @Test
     fun treatsAnUnexpectedErrorAsUnknown() = runTest {
         val notebook = notebook()
         val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
@@ -154,6 +357,7 @@ class IdeaDevelopmentTest {
         development.send(idea.id)
         runCurrent()
         assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.TooLong)), development.deliveries.value)
+        assertNull(notebook.load().ideas.single().unconfirmedSendAt)
         assertEquals(0, calls)
 
         notebook.save(IdeaDraft("Luz", "a".repeat(room)), idea.id)
@@ -174,6 +378,7 @@ class IdeaDevelopmentTest {
         runCurrent()
 
         assertEquals(mapOf<String, Delivery>(idea.id to Delivery.Failed(SendFailure.LinkNotSaved)), development.deliveries.value)
+        assertEquals(10L, notebook.load().ideas.single().unconfirmedSendAt)
     }
 
     @Test

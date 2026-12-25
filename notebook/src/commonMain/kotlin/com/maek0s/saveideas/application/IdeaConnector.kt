@@ -40,6 +40,7 @@ enum class SendFailure(val message: String) {
     Unavailable("Claude no está disponible ahora. Prueba dentro de unos minutos."),
     Unknown("No sabemos si Claude recibió la idea. Compruébalo en Claude antes de enviarla de nuevo."),
     TooLong("La idea es demasiado larga para enviarla. El máximo son 65.536 caracteres."),
+    NotSaved("No se pudo guardar la idea, así que no se ha enviado. Vuelve a intentarlo."),
     LinkNotSaved("Claude recibió la idea, pero no se pudo guardar el enlace. Búscala en Claude antes de enviarla de nuevo."),
 }
 

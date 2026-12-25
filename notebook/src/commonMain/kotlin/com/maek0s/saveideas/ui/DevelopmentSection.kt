@@ -13,18 +13,23 @@ import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.SendFailure
+import com.maek0s.saveideas.application.mayHaveArrived
 import com.maek0s.saveideas.domain.Idea
 
 /** Which button sends the idea; [Resend] may start a second development, so it asks first. */
 internal enum class SendButton { Send, Sending, Resend }
 
-internal fun sendButton(sent: Boolean, delivery: Delivery?): SendButton {
-    val failure = (delivery as? Delivery.Failed)?.failure
-    return when {
-        delivery == Delivery.Sending -> SendButton.Sending
-        sent || failure == SendFailure.Unknown || failure == SendFailure.LinkNotSaved -> SendButton.Resend
-        else -> SendButton.Send
-    }
+internal fun sendButton(sent: Boolean, unconfirmed: Boolean, delivery: Delivery?): SendButton = when {
+    delivery == Delivery.Sending -> SendButton.Sending
+    sent || unconfirmed || delivery.mayHaveArrived() -> SendButton.Resend
+    else -> SendButton.Send
+}
+
+/** The latest failure or, after reopening the app, the send whose result was never known. */
+internal fun visibleFailure(unconfirmed: Boolean, delivery: Delivery?): SendFailure? = when (delivery) {
+    is Delivery.Failed -> delivery.failure
+    Delivery.Sending -> null
+    null -> if (unconfirmed) SendFailure.Unknown else null
 }
 
 /** The "Desarrollo" part of the editor; [idea] is null until it has been saved. */
@@ -41,7 +46,9 @@ internal fun DevelopmentSection(
     val deliveries by development.deliveries.collectAsState()
     val delivery = idea?.let { deliveries[it.id] }
     val submission = idea?.submission
-    val button = sendButton(submission != null, delivery)
+    val unconfirmed = idea?.unconfirmedSendAt != null
+    val button = sendButton(submission != null, unconfirmed, delivery)
+    val failure = visibleFailure(unconfirmed, delivery)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         NotebookDivider()
@@ -69,9 +76,9 @@ internal fun DevelopmentSection(
         } else {
             NotebookButton("Enviar a desarrollo", onSend, enabled = enabled, style = ActionStyle.Secondary)
         }
-        if (delivery is Delivery.Failed) {
+        if (failure != null) {
             NotebookText(
-                delivery.failure.message,
+                failure.message,
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = notebookColors.danger,
             )

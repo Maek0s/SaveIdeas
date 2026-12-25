@@ -119,7 +119,7 @@ internal fun IdeaEditor(
     val save: () -> Unit = {
         if (requireTitle()) scope.launch { if (onSave(draft()) != null) onClose() }
     }
-    fun send(development: IdeaDevelopment) {
+    fun send(development: IdeaDevelopment, confirmed: Boolean) {
         if (!requireTitle()) return
         if (development.settings.address.value == null) {
             model.clearError()
@@ -132,7 +132,7 @@ internal fun IdeaEditor(
             title = saved.title
             details = saved.details
             remindAt = saved.remindAt
-            development.send(saved.id)
+            development.send(saved.id, confirmed)
         }
     }
     val heading = when {
@@ -253,7 +253,7 @@ internal fun IdeaEditor(
                             model.clearError()
                             managing = Managing.Connection
                         },
-                        onSend = { send(development) },
+                        onSend = { send(development, confirmed = false) },
                         onResend = { if (requireTitle()) confirm = Confirmation.Resend },
                         openConversation = openConversation,
                     )
@@ -283,7 +283,7 @@ internal fun IdeaEditor(
                     if (resending) {
                         NotebookButton("Enviar de nuevo", {
                             confirm = null
-                            development?.let(::send)
+                            development?.let { send(it, confirmed = true) }
                         }, enabled = !busy)
                     } else {
                         NotebookButton(

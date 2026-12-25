@@ -83,7 +83,19 @@ class IdeaNotebook(
     /** Keeps where the idea was sent without counting it as an edit; ideas that no longer exist are ignored. */
     suspend fun recordSubmission(id: String, conversationUrl: String): NotebookContents = update { contents ->
         val submission = IdeaSubmission(conversationUrl, timestamp())
-        contents.copy(ideas = contents.ideas.map { if (it.id == id) it.copy(submission = submission) else it })
+        contents.copy(
+            ideas = contents.ideas.map {
+                if (it.id == id) it.copy(submission = submission, unconfirmedSendAt = null) else it
+            },
+        )
+    }
+
+    /**
+     * Keeps when a send with no known result started, or forgets it with null, without counting it as an edit;
+     * ideas that no longer exist are ignored.
+     */
+    suspend fun setUnconfirmedSend(id: String, startedAt: Long? = timestamp()): NotebookContents = update { contents ->
+        contents.copy(ideas = contents.ideas.map { if (it.id == id) it.copy(unconfirmedSendAt = startedAt) else it })
     }
 
     suspend fun setDefaultReminder(preset: ReminderPreset): NotebookContents = update { contents ->

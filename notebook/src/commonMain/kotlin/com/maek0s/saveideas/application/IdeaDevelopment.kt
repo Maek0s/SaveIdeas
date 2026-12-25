@@ -15,6 +15,10 @@ sealed interface Delivery {
     data class Failed(val failure: SendFailure) : Delivery
 }
 
+/** Whether Claude may have received the idea although its conversation is not known. */
+internal fun Delivery?.mayHaveArrived(): Boolean =
+    this is Delivery.Failed && (failure == SendFailure.Unknown || failure == SendFailure.LinkNotSaved)
+
 /** Sends ideas to development; [scope] must outlive the screen that asks for it. */
 class IdeaDevelopment(
     private val notebook: IdeaNotebook,
@@ -27,13 +31,20 @@ class IdeaDevelopment(
     /** Pending and failed deliveries by idea id; a delivered idea leaves the map. */
     val deliveries = state.asStateFlow()
 
-    fun send(ideaId: String) {
-        val contents = notebook.contents.value ?: return
-        val idea = contents.ideas.find { it.id == ideaId } ?: return
-        if (state.getAndUpdate { it + (ideaId to Delivery.Sending) }[ideaId] == Delivery.Sending) return
+    /** Without [confirmed], an idea that Claude has or may have received is not sent again. */
+    fun send(ideaId: String, confirmed: Boolean = false) {
+        // Claimed before reading the notebook, so the result of an earlier send is already stored there.
+        val previous = state.getAndUpdate { it + (ideaId to Delivery.Sending) }[ideaId]
+        if (previous == Delivery.Sending) return
+        val contents = notebook.contents.value
+        val idea = contents?.ideas?.find { it.id == ideaId }
+        if (idea == null || !confirmed && (idea.mayHaveArrived() || previous.mayHaveArrived())) {
+            state.update { if (previous == null) it - ideaId else it + (ideaId to previous) }
+            return
+        }
         val request = idea.forConnector(contents)
         scope.launch {
-            val failure = deliver(request)
+            val failure = deliver(request, idea.unconfirmedSendAt)
             val deleted = notebook.contents.value?.ideas?.none { it.id == ideaId } == true
             state.update {
                 if (failure == null || deleted) it - ideaId else it + (ideaId to Delivery.Failed(failure))
@@ -41,27 +52,38 @@ class IdeaDevelopment(
         }
     }
 
-    /** Null when the idea was handed over and its link saved. */
-    private suspend fun deliver(idea: IdeaForConnector): SendFailure? {
+    /** Null when the idea was handed over and its link saved, or when it was deleted before being sent. */
+    private suspend fun deliver(idea: IdeaForConnector, earlierUnconfirmedSendAt: Long?): SendFailure? {
         if (idea.asText().length > CONNECTOR_TEXT_LIMIT) return SendFailure.TooLong
+        // Stored before sending: if the app dies meanwhile, the next send still asks for confirmation.
+        val marked = savedOrNull { notebook.setUnconfirmedSend(idea.id) } ?: return SendFailure.NotSaved
+        if (marked.ideas.none { it.id == idea.id }) return null
         val conversationUrl = try {
             connector.send(idea)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (rejected: SendRejected) {
+            if (rejected.failure != SendFailure.Unknown) {
+                // If this cannot be saved the mark stays, and asking for confirmation is the safe side.
+                savedOrNull { notebook.setUnconfirmedSend(idea.id, earlierUnconfirmedSendAt) }
+            }
             return rejected.failure
         } catch (_: Exception) {
             return SendFailure.Unknown
         }
-        return try {
-            notebook.recordSubmission(idea.id, conversationUrl)
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            SendFailure.LinkNotSaved
-        }
+        val recorded = savedOrNull { notebook.recordSubmission(idea.id, conversationUrl) }
+        return if (recorded == null) SendFailure.LinkNotSaved else null
     }
+
+    private suspend fun savedOrNull(change: suspend () -> NotebookContents): NotebookContents? = try {
+        change()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun Idea.mayHaveArrived() = submission != null || unconfirmedSendAt != null
 
     private fun Idea.forConnector(contents: NotebookContents): IdeaForConnector {
         val categoryNames = contents.categories.associate { it.id to it.name }
