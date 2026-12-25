@@ -4,6 +4,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.categoryName
@@ -77,6 +78,12 @@ class IdeaNotebook(
     /** Marks the reminders of [ids] as delivered; ideas that no longer exist are ignored. */
     suspend fun completeReminders(ids: Collection<String>): NotebookContents = update { contents ->
         contents.copy(ideas = contents.ideas.map { if (it.id in ids) it.copy(remindAt = null) else it })
+    }
+
+    /** Keeps where the idea was sent without counting it as an edit; ideas that no longer exist are ignored. */
+    suspend fun recordSubmission(id: String, conversationUrl: String): NotebookContents = update { contents ->
+        val submission = IdeaSubmission(conversationUrl, timestamp())
+        contents.copy(ideas = contents.ideas.map { if (it.id == id) it.copy(submission = submission) else it })
     }
 
     suspend fun setDefaultReminder(preset: ReminderPreset): NotebookContents = update { contents ->

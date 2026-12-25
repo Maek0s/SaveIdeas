@@ -4,6 +4,7 @@ import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.IdeaRepository
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.InvalidCategoryName
 import com.maek0s.saveideas.domain.InvalidProjectName
 import com.maek0s.saveideas.domain.ProjectFilter
@@ -55,7 +56,7 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val file = directory / "notebook.json"
-        val original = """{"schema":4,"ideas":[]}"""
+        val original = """{"schema":5,"ideas":[]}"""
         disk.createDirectories(directory)
         disk.write(file) { writeUtf8(original) }
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk))
@@ -203,6 +204,43 @@ class NotebookTest {
         assertEquals(listOf("Primera", "Segunda"), delivered)
         assertTrue(notebook.load().ideas.all { it.remindAt == null })
         loop.cancel()
+    }
+
+    @Test
+    fun opensEarlierFormatsAndRewritesThemAsFormatFour() = runTest {
+        for (schema in 1..3) {
+            val disk = FakeFileSystem()
+            val directory = "/notebook".toPath()
+            val file = directory / "notebook.json"
+            disk.createDirectories(directory)
+            disk.write(file) {
+                writeUtf8("""{"schema":$schema,"ideas":[{"id":"a","title":"Luz","details":"","favorite":false,"createdAt":10,"updatedAt":20}]}""")
+            }
+            val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 30L }
+            assertEquals(null, notebook.load().ideas.single().submission)
+            notebook.toggleFavorite("a")
+            assertTrue(disk.read(file) { readUtf8() }.startsWith("""{"schema":4,"""))
+            assertEquals("Luz", notebook.load().ideas.single().title)
+        }
+    }
+
+    @Test
+    fun recordsASubmissionWithoutTouchingTheEditDateAndKeepsItAfterEditing() = runTest {
+        val disk = FakeFileSystem()
+        val directory = "/notebook".toPath()
+        var clock = 10L
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        clock = 20L
+        notebook.recordSubmission(idea.id, "https://claude.ai/code/session_1")
+        val submission = IdeaSubmission("https://claude.ai/code/session_1", 20L)
+        assertEquals(idea.copy(submission = submission), IdeaNotebook(JsonIdeaRepository(directory, disk)).load().ideas.single())
+        clock = 30L
+        val edited = notebook.save(IdeaDraft("Luz de otoño", ""), idea.id).single()
+        assertEquals(submission, edited.submission)
+        assertEquals(30L, edited.updatedAt)
+        notebook.delete(idea.id)
+        assertTrue(notebook.recordSubmission(idea.id, "https://claude.ai/code/session_2").ideas.isEmpty())
     }
 }
 

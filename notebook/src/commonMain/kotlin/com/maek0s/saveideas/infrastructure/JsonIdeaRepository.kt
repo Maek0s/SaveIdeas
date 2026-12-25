@@ -14,7 +14,7 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-private const val CURRENT_SCHEMA = 3
+private const val CURRENT_SCHEMA = 4
 
 class JsonIdeaRepository(
     private val directory: Path,

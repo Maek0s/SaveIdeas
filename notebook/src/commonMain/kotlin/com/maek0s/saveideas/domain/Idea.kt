@@ -3,6 +3,10 @@ package com.maek0s.saveideas.domain
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** A send of an idea to development and the conversation where it continued. */
+@Serializable
+data class IdeaSubmission(val conversationUrl: String, val sentAt: Long)
+
 @Serializable
 data class Idea(
     val id: String,
@@ -15,6 +19,7 @@ data class Idea(
     val projectId: String? = null,
     /** Epoch millis when the user wants to be reminded of this idea; null when there is no reminder. */
     val remindAt: Long? = null,
+    val submission: IdeaSubmission? = null,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )
