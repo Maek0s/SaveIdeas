@@ -245,7 +245,7 @@ class NotebookTest {
 }
 
 /** Repository without I/O dispatching, so virtual time in runTest controls everything. */
-private class MemoryRepository : IdeaRepository {
+internal class MemoryRepository : IdeaRepository {
     private var stored = NotebookContents()
     override suspend fun load() = stored
     override suspend fun replace(contents: NotebookContents) { stored = contents }
