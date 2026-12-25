@@ -5,6 +5,7 @@ import com.maek0s.saveideas.application.IdeaForConnector
 import com.maek0s.saveideas.application.SendFailure
 import com.maek0s.saveideas.application.SendRejected
 import com.maek0s.saveideas.application.asText
+import com.maek0s.saveideas.infrastructure.readLimited
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpRetryException

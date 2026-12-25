@@ -1,0 +1,5 @@
+# Copia este archivo como sync.properties, que Git ignora, y pon los datos de tu proyecto de Supabase.
+# Solo se usa al compilar con -PpersonalSync=true.
+url=https://ejemplo.supabase.co
+# La clave pública (sb_publishable_…), nunca la secreta.
+publishableKey=clave-de-prueba

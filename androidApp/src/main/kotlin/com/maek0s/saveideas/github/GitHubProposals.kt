@@ -3,7 +3,7 @@ package com.maek0s.saveideas.github
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.application.ProposalKeyRejected
 import com.maek0s.saveideas.application.ProposalSource
-import com.maek0s.saveideas.claude.readLimited
+import com.maek0s.saveideas.infrastructure.readLimited
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection

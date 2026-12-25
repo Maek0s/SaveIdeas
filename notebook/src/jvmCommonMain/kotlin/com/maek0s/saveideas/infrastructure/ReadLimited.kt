@@ -1,10 +1,10 @@
-package com.maek0s.saveideas.claude
+package com.maek0s.saveideas.infrastructure
 
 import java.io.InputStream
 import okio.Buffer
 
 /** Null when the answer is longer than [limit] bytes. [beforeRead] runs before each blocking read and may throw. */
-internal fun InputStream.readLimited(limit: Long, beforeRead: () -> Unit = {}): String? {
+fun InputStream.readLimited(limit: Long, beforeRead: () -> Unit = {}): String? {
     val buffer = Buffer()
     val chunk = ByteArray(8_192)
     while (buffer.size <= limit) {
