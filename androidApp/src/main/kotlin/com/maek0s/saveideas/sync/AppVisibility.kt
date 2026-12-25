@@ -13,14 +13,18 @@ internal class AppVisibility : Application.ActivityLifecycleCallbacks {
     private val currentlyVisible = MutableStateFlow(false)
     val visible: StateFlow<Boolean> = currentlyVisible.asStateFlow()
 
-    override fun onActivityStarted(activity: Activity) {
+    override fun onActivityStarted(activity: Activity) = started()
+    override fun onActivityStopped(activity: Activity) = stopped(rotating = activity.isChangingConfigurations)
+
+    fun started() {
         started++
         currentlyVisible.value = true
     }
 
-    override fun onActivityStopped(activity: Activity) {
+    /** With [rotating], the same screen is about to start again. */
+    fun stopped(rotating: Boolean) {
         started--
-        currentlyVisible.value = started > 0
+        if (!rotating) currentlyVisible.value = started > 0
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

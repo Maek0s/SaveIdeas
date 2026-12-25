@@ -82,4 +82,16 @@ class WindowsVaultTest {
         assertEquals(emptyList(), storedFiles())
         assertNull(vault.read())
     }
+
+    @Test
+    fun aTemporaryFileThatCannotBeDeletedDoesNotKeepTheSession() = runBlocking {
+        vault.write(TEXT)
+        val temporary = directory.resolve("session.tmp").createDirectory()
+        temporary.resolve("inside").writeText("")
+
+        assertFailsWith<IOException> { vault.clear() }
+
+        assertNull(vault.read())
+        assertEquals(listOf("session.tmp"), storedFiles())
+    }
 }

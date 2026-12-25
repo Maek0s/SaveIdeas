@@ -10,6 +10,7 @@ import java.net.URLEncoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -73,6 +74,10 @@ internal class PendingSignIn(val verifier: String, val startedAt: Long) {
     /** The code arrived; another one does not count. */
     @Transient
     var codeReceived = false
+
+    /** The [SupabaseSession.signIn] of this process that waits for the browser; null after a restart. */
+    @Transient
+    var caller: Job? = null
 }
 
 @Serializable
@@ -119,9 +124,13 @@ class SupabaseSession internal constructor(
 
     // Entering
 
-    /** Leaves the earlier session as it was unless it ends well. If it is cancelled, [finishSignIn] still can end it. */
+    /**
+     * Leaves the earlier session as it was unless it ends well. If it is cancelled while it waits for the browser,
+     * [finishSignIn] still can end it; once it has the code, it ends even if it is cancelled.
+     */
     override suspend fun signIn() {
         val signIn = PendingSignIn(newVerifier(), now())
+        signIn.caller = currentCoroutineContext()[Job]
         change {
             pending = signIn
             store()
@@ -138,24 +147,28 @@ class SupabaseSession internal constructor(
             }
             throw error
         }
-        if (receiveCode(signIn) == null) throw IOException("The sign-in is no longer valid")
-        enter(signIn, code)
+        // A code works only once: leaving now would lose the sign-in.
+        withContext(NonCancellable) {
+            if (receiveCode(signIn) == null) throw IOException("The sign-in is no longer valid")
+            enter(signIn, code)
+        }
     }
 
     /**
      * Ends with [code] a sign-in that began before the system closed the app. False, ignoring the code, when
      * there is none. While [signIn] runs, the code must come from its browser.
      */
-    override suspend fun finishSignIn(code: String): Boolean {
-        enter(receiveCode() ?: return false, code)
-        return true
+    override suspend fun finishSignIn(code: String): Boolean = withContext(NonCancellable) {
+        enter(receiveCode() ?: return@withContext false, code)
+        true
     }
 
     /** Null when no sign-in waits for a code, or not [expected]. */
     private suspend fun receiveCode(expected: PendingSignIn? = null): PendingSignIn? = change {
         val signIn = pending
         if (signIn == null || signIn.codeReceived || !signIn.isRecent()) return@change null
-        if (expected != null && signIn !== expected) return@change null
+        val belongsToOther = if (expected == null) signIn.caller?.isActive == true else signIn !== expected
+        if (belongsToOther) return@change null
         signIn.codeReceived = true
         store()
         signIn

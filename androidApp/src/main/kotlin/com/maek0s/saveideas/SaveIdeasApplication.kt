@@ -29,9 +29,12 @@ import com.maek0s.saveideas.sync.openBrowser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 
 class SaveIdeasApplication : Application() {
@@ -51,17 +54,11 @@ class SaveIdeasApplication : Application() {
     }
     private val browser by lazy { AndroidBrowser(::openBrowser) }
 
-    /**
-     * Null in the builds that do not synchronize. The first use waits for the stored session to be read; [onCreate]
-     * already begins it in the background.
-     */
-    val sync: NotebookSync? by lazy {
-        syncConfiguration?.let {
-            val vault = KeystoreVault(noBackupFilesDir.toOkioPath(), keystoreCipher(SYNC_KEY_ALIAS))
-            runBlocking { startSync(it, notebook, filesDir.toOkioPath(), vault, browser, scope) }
-        }
-    }
-    private val authCallback by lazy { AuthCallback(browser, scope) { code -> sync?.finishSignIn(code) } }
+    private val startedSync = MutableStateFlow<NotebookSync?>(null)
+
+    /** Null until the stored session is read, just after the app starts, and always in the builds without synchronization. */
+    val sync: StateFlow<NotebookSync?> = startedSync.asStateFlow()
+    private val authCallback by lazy { AuthCallback(browser, scope) { code -> sync.filterNotNull().first().finishSignIn(code) } }
 
     override fun onCreate() {
         super.onCreate()
@@ -71,9 +68,14 @@ class SaveIdeasApplication : Application() {
         }
         scope.launch { claude.load() }
         scope.launch { gitHub.load() }
-        if (syncConfiguration != null) {
+        syncConfiguration?.let { configuration ->
             val visibility = AppVisibility().also(::registerActivityLifecycleCallbacks)
-            scope.launch { sync?.let { visibility.visible.collect(it::setVisible) } }
+            scope.launch {
+                val vault = KeystoreVault(noBackupFilesDir.toOkioPath(), keystoreCipher(SYNC_KEY_ALIAS))
+                val sync = startSync(configuration, notebook, filesDir.toOkioPath(), vault, browser, scope)
+                startedSync.value = sync
+                visibility.visible.collect(sync::setVisible)
+            }
         }
     }
 

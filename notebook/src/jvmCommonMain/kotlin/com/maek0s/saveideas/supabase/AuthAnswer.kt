@@ -1,7 +1,8 @@
 package com.maek0s.saveideas.supabase
 
 import com.maek0s.saveideas.application.sync.SignInFailed
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One value of the characters that need no encoding in an address; the codes of Supabase are shorter. */
@@ -27,10 +28,22 @@ fun authAnswerIn(query: String): AuthAnswer? {
     }
 }
 
-/** The code that arrives in the next [limitMillis]; throws [SignInFailed] when there is none. */
-suspend fun Deferred<AuthAnswer>.awaitCode(limitMillis: Long): String =
-    when (val answer = withTimeoutOrNull(limitMillis) { await() }) {
+/**
+ * The code that arrives in the next [limitMillis]; throws [SignInFailed] when there is none. Afterwards no answer is
+ * accepted, and one accepted at the last moment is returned even to a cancelled caller: nobody else will have it.
+ */
+suspend fun CompletableDeferred<AuthAnswer>.awaitCode(limitMillis: Long): String {
+    var cancelled: CancellationException? = null
+    try {
+        withTimeoutOrNull(limitMillis) { join() }
+    } catch (error: CancellationException) {
+        cancelled = error
+    }
+    val unanswered = completeExceptionally(SignInFailed("El acceso ha caducado. Vuelve a intentarlo."))
+    if (unanswered && cancelled != null) throw cancelled
+    // Already complete, so this does not suspend.
+    return when (val answer = await()) {
         is AuthAnswer.Code -> answer.value
         AuthAnswer.Refused -> throw SignInFailed("Google no ha autorizado el acceso.")
-        null -> throw SignInFailed("El acceso ha caducado. Vuelve a intentarlo.")
     }
+}

@@ -1,6 +1,7 @@
 package com.maek0s.saveideas.desktop
 
 import com.maek0s.saveideas.application.sync.SignInFailed
+import com.maek0s.saveideas.supabase.awaitCode
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -133,6 +134,23 @@ class LoopbackBrowserTest {
         assertContains(answer, "Google no ha autorizado el acceso.")
         assertFalse("secret" in answer)
         assertClosed(waiting.redirect.port)
+    }
+
+    @Test
+    fun aBrowserThatLeavesBeforeItsPageDoesNotLoseTheCode() = runBlocking<Unit> {
+        LoopbackServer(5_000).use { server ->
+            val redirect = URI(server.address)
+            val request = "GET ${redirect.path}?code=code-secret HTTP/1.1\r\nHost: ${redirect.authority}\r\n\r\n"
+            val gone = object : Socket() {
+                override fun setSoTimeout(timeout: Int) = Unit
+                override fun getInputStream() = request.byteInputStream()
+                override fun getOutputStream() = throw IOException("The browser left.")
+            }
+
+            server.attend(gone)
+
+            assertEquals("code-secret", server.answer.awaitCode(100))
+        }
     }
 
     @Test

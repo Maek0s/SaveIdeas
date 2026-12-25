@@ -675,6 +675,50 @@ class NotebookSyncTest {
     }
 
     @Test
+    fun aSignInThatFailsWithoutItsScreenIsRemembered() = runTest {
+        val phone = device()
+        phone.sync.signOut()
+        assertFalse(phone.sync.signInFailed.value)
+        phone.account.finishing = { error("no network") }
+
+        assertFailsWith<IllegalStateException> { phone.sync.finishSignIn("code") }
+        assertTrue(phone.sync.signInFailed.value)
+        phone.sync.forgetSignInFailure()
+        assertFalse(phone.sync.signInFailed.value)
+
+        // The screen closed during the exchange, which then failed.
+        val answer = CompletableDeferred<Unit>()
+        phone.account.signingIn = {
+            withContext(NonCancellable) { answer.await() }
+            error("no network")
+        }
+        val screen = launch { runCatching { phone.sync.signIn() } }
+        runCurrent()
+        screen.cancel()
+        answer.complete(Unit)
+        runCurrent()
+        assertTrue(phone.sync.signInFailed.value)
+
+        phone.account.signingIn = {}
+        phone.sync.signIn()
+        assertFalse(phone.sync.signInFailed.value)
+    }
+
+    @Test
+    fun aFailureItsScreenSeesOrACancellationIsNotRemembered() = runTest {
+        val phone = device()
+        phone.account.signingIn = { error("no network") }
+        assertFailsWith<IllegalStateException> { phone.sync.signIn() }
+        assertFalse(phone.sync.signInFailed.value)
+
+        phone.account.signingIn = { awaitCancellation() }
+        val screen = launch { phone.sync.signIn() }
+        runCurrent()
+        screen.cancelAndJoin()
+        assertFalse(phone.sync.signInFailed.value)
+    }
+
+    @Test
     fun otherAccountWaitsForConfirmation() = runTest {
         val phone = device()
         phone.write("Idea")

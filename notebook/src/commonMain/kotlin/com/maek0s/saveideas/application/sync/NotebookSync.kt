@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -77,23 +78,54 @@ class NotebookSync(
     /** True after entering with an account other than the last one; nothing is sent until it is accepted. */
     val confirmAccount: StateFlow<Boolean> = awaitingConfirmation.asStateFlow()
 
+    private val failedSignIn = MutableStateFlow(false)
+
+    /**
+     * True when a sign-in failed and nobody was told, because the screen that began it had closed. Whoever shows it
+     * calls [forgetSignInFailure].
+     */
+    val signInFailed: StateFlow<Boolean> = failedSignIn.asStateFlow()
+
+    fun forgetSignInFailure() {
+        failedSignIn.value = false
+    }
+
     init {
         scope.launch { account.user.collect { followAccount() } }
         scope.launch { session.collectLatest { if (it != null) keepSynchronized(it) } }
     }
 
     suspend fun signIn() {
-        account.signIn()
+        failedSignIn.value = false
+        try {
+            account.signIn()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (!currentCoroutineContext().isActive) failedSignIn.value = true
+            throw error
+        }
         beginAgain()
     }
 
     /** Ends with [code] a sign-in that the system cut off, if there is one. */
     suspend fun finishSignIn(code: String) {
-        if (account.finishSignIn(code)) beginAgain()
+        val finished = try {
+            account.finishSignIn(code)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            failedSignIn.value = true
+            throw error
+        }
+        if (finished) beginAgain()
     }
 
-    /** Also with the same user, whose earlier session may have expired. */
-    private suspend fun beginAgain() = lock.withLock { begin(account.user.value, syncNow = true) }
+    /** Also with the same user, whose earlier session may have expired, and when the screen has already closed. */
+    private suspend fun beginAgain() = withContext(NonCancellable) {
+        failedSignIn.value = false
+        lock.withLock { begin(account.user.value, syncNow = true) }
+    }
 
     // Not cancelled with its screen: the account could be left half closed.
     suspend fun signOut() = withContext(NonCancellable) {

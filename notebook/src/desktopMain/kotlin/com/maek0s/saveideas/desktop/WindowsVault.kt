@@ -41,7 +41,10 @@ internal class WindowsVault(private val directory: Path) : SessionVault {
     }
 
     override suspend fun clear(): Unit = withContext(Dispatchers.IO) {
-        Files.deleteIfExists(temporary)
-        Files.deleteIfExists(file)
+        try {
+            Files.deleteIfExists(file)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
     }
 }

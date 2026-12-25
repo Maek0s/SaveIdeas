@@ -303,7 +303,7 @@ class SupabaseSessionTest {
     }
 
     @Test
-    fun finishingASignInThatStillWaitsUsesOnlyOneCode() = runBlocking<Unit> {
+    fun aSignInThatStillWaitsOnlyTakesTheCodeOfItsBrowser() = runBlocking<Unit> {
         val opened = CompletableDeferred<Unit>()
         val code = CompletableDeferred<String>()
         val session = session {
@@ -314,13 +314,28 @@ class SupabaseSessionTest {
         opened.await()
         server.enqueue(sessionAnswer("1"))
 
-        assertTrue(session.finishSignIn("code-secret"))
-        code.complete("code-other")
+        assertFalse(session.finishSignIn("code-other"))
+        code.complete("code-secret")
 
-        assertTrue(waiting.await().exceptionOrNull() is IOException)
+        waiting.await().getOrThrow()
         assertEquals(PERSON, session.user.value)
+        assertContains(takeRequest().body.readUtf8(), "code-secret")
         assertEquals("access-1", session.accessToken())
         assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aSignInWhoseScreenClosedLeavesItsPlaceToTheCode() = runBlocking<Unit> {
+        val browser = FakeBrowser { awaitCancellation() }
+        val session = session(browser)
+        val screen = launch(Dispatchers.Default) { session.signIn() }
+        waitUntil { browser.address != null }
+        server.enqueue(sessionAnswer("1"))
+
+        screen.cancel()
+
+        assertTrue(session.finishSignIn("code-secret"))
+        assertEquals(PERSON, session.user.value)
     }
 
     // Renewing

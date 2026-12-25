@@ -52,7 +52,7 @@ internal class LoopbackBrowser(
 }
 
 /** Listens in 127.0.0.1 until the browser brings [answer]. Each connection has its thread, so none blocks another. */
-private class LoopbackServer(private val connectionMillis: Int) : Closeable {
+internal class LoopbackServer(private val connectionMillis: Int) : Closeable {
     private val socket = ServerSocket(0, 50, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     private val host = "127.0.0.1:${socket.localPort}"
     private val path = "/auth-callback/${UUID.randomUUID()}"
@@ -93,12 +93,16 @@ private class LoopbackServer(private val connectionMillis: Int) : Closeable {
         synchronized(connections) { connections.forEach(Socket::close) }
     }
 
-    private fun attend(connection: Socket) {
+    fun attend(connection: Socket) {
         val received = try {
             connection.use {
                 val request = it.readRequest()
                 val received = request?.let(::answerIn)
-                it.respond(received)
+                try {
+                    it.respond(received)
+                } catch (_: IOException) {
+                    // The browser left without its page; what it brought still counts.
+                }
                 received
             }
         } catch (_: IOException) {

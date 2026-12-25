@@ -98,7 +98,9 @@ internal class MemoryAccount(initial: String? = "ana") : SyncAccount {
 
     /** The account that a pending sign-in would enter; null when none waits for a code. */
     var pending: String? = null
+    var finishing: suspend () -> Unit = {}
     override suspend fun finishSignIn(code: String): Boolean {
+        finishing()
         user.value = userOf(pending ?: return false)
         pending = null
         return true
