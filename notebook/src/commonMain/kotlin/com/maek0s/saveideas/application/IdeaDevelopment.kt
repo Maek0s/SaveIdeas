@@ -57,12 +57,16 @@ class IdeaDevelopment(
         }
     }
 
-    /** Null when the idea was handed over and its link saved, or when it was deleted before being sent. */
+    /** Null when the idea was handed over and its link saved, or when it was deleted or completed before being sent. */
     private suspend fun deliver(idea: IdeaForConnector, earlierUnconfirmedSendAt: Long?): SendFailure? {
         if (idea.asText().length > CONNECTOR_TEXT_LIMIT) return SendFailure.TooLong
         // Stored before sending: if the app dies meanwhile, the next send still asks for confirmation.
         val marked = savedOrNull { notebook.setUnconfirmedSend(idea.id) } ?: return SendFailure.NotSaved
-        if (marked.ideas.none { it.id == idea.id }) return null
+        val stored = marked.ideas.find { it.id == idea.id } ?: return null
+        if (stored.completion != null) {
+            savedOrNull { notebook.setUnconfirmedSend(idea.id, earlierUnconfirmedSendAt) }
+            return null
+        }
         val conversationUrl = try {
             connector.send(idea)
         } catch (cancelled: CancellationException) {

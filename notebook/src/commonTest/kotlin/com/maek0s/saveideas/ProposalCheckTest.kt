@@ -185,19 +185,38 @@ class ProposalCheckTest {
     // When to ask
 
     @Test
-    fun asksFromTheOldestPendingSend() = runTest {
+    fun asksFromTheCreationOfTheOldestPendingIdea() = runTest {
         val source = FakeSource()
         val notebook = notebook(
             idea("not sent", sentAt = null),
-            idea("completed", sentAt = 10L).copy(completion = IdeaCompletion(20L)),
-            idea("reopened", sentAt = 30L).copy(reopenedAt = 500L),
-            idea("resent", sentAt = 40L).copy(unconfirmedSendAt = 400L),
-            idea("sent", sentAt = 450L),
+            idea("completed").copy(completion = IdeaCompletion(200L)),
+            idea("sent").copy(createdAt = 50L),
+            idea("resent").copy(createdAt = 40L, unconfirmedSendAt = 400L),
+            idea("reopened").copy(createdAt = 30L, reopenedAt = 500L),
         )
 
         checkNow(proposalCheck(notebook, source))
 
-        assertEquals(listOf(400L), source.asked)
+        assertEquals(listOf(30L), source.asked)
+    }
+
+    @Test
+    fun seesAnOlderOpenProposalOfAResentIdea() = runTest {
+        val resent = idea("resent", sentAt = 400L)
+        val reopened = idea("reopened").copy(reopenedAt = 400L)
+        val notebook = notebook(resent, reopened)
+        // Like a source that leaves out what has not changed since the given moment.
+        val changes = listOf(150L to open("resent"), 150L to open("reopened"), 500L to accepted("resent", 500L), 500L to accepted("reopened", 500L))
+        var answered = 0
+        val check = proposalCheck(notebook, { since ->
+            answered++
+            changes.filter { it.first >= since }.map { it.second }
+        })
+
+        checkNow(check)
+
+        assertEquals(1, answered)
+        assertEquals(listOf(resent, reopened), notebook.load().ideas)
     }
 
     @Test
@@ -212,7 +231,7 @@ class ProposalCheckTest {
         // That check did not use up the interval.
         notebook.reopen("b")
         checkNow(check)
-        assertEquals(listOf(NOW), source.asked)
+        assertEquals(1, source.asked.size)
     }
 
     @Test
@@ -227,7 +246,7 @@ class ProposalCheckTest {
 
         notebook.load()
         runCurrent()
-        assertEquals(listOf(100L), source.asked)
+        assertEquals(1, source.asked.size)
         assertEquals(url(1), notebook.load().ideas.single().completion?.proposalUrl)
     }
 
@@ -374,6 +393,44 @@ class ProposalCheckTest {
         answers[3].complete(listOf(accepted("a", 200L)))
         runCurrent()
         assertEquals(url(1), notebook.load().ideas.single().completion?.proposalUrl)
+    }
+
+    @Test
+    fun keepsCheckingAfterAKeyIsRefused() = runTest {
+        val source = FakeSource { listOf(accepted("a", 200L)) }
+        val notebook = notebook(idea("a"))
+        val check = proposalCheck(notebook, source)
+
+        assertFailsWith<InvalidConnection> { check.saveKey(" ") }
+        checkNow(check)
+
+        assertEquals(1, source.asked.size)
+        assertEquals(url(1), notebook.load().ideas.single().completion?.proposalUrl)
+    }
+
+    @Test
+    fun discardsAResultThatArrivesWhileTheKeyIsBeingSaved() = runTest {
+        val answer = CompletableDeferred<List<Proposal>>()
+        val source = FakeSource { answer.await() }
+        val settings = FakeSettings()
+        val notebook = notebook(idea("a"))
+        val before = notebook.contents.value
+        val check = proposalCheck(notebook, source, settings)
+        checkNow(check)
+        val written = CompletableDeferred<Unit>()
+        settings.saving = { written.await() }
+        source.answer = { emptyList() }
+
+        val saving = launch { check.saveKey("github_pat_prueba") }
+        runCurrent()
+        answer.complete(listOf(accepted("a", 200L)))
+        runCurrent()
+        written.complete(Unit)
+        runCurrent()
+
+        assertTrue(saving.isCompleted)
+        assertEquals(2, source.asked.size)
+        assertEquals(before, notebook.load())
     }
 
     @Test

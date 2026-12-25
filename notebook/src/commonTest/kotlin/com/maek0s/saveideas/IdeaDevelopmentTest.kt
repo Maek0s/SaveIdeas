@@ -352,6 +352,29 @@ class IdeaDevelopmentTest {
     }
 
     @Test
+    fun doesNotSendAnIdeaCompletedBeforeItIsMarked() = runTest {
+        var clock = 10L
+        val notebook = IdeaNotebook(MemoryRepository()) { clock }
+        val idea = notebook.save(IdeaDraft("Luz", ""), null).single()
+        val unconfirmed = notebook.save(IdeaDraft("Sombra", ""), null).last()
+        notebook.setUnconfirmedSend(unconfirmed.id)
+        clock = 20L
+        var calls = 0
+        val development = IdeaDevelopment(notebook, { calls++; URL }, NoSettings, this)
+
+        development.send(idea.id)
+        development.send(unconfirmed.id, confirmed = true)
+        notebook.complete(idea.id)
+        val completed = notebook.complete(unconfirmed.id)
+        runCurrent()
+
+        assertEquals(0, calls)
+        assertEquals(completed, notebook.load())
+        assertEquals(10L, completed.ideas.last().unconfirmedSendAt)
+        assertTrue(development.deliveries.value.isEmpty())
+    }
+
+    @Test
     fun treatsAnUnexpectedErrorAsUnknown() = runTest {
         val notebook = notebook()
         val idea = notebook.save(IdeaDraft("Luz", ""), null).single()

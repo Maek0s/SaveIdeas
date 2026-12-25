@@ -22,7 +22,11 @@ data class Proposal(val ideaId: String, val url: String, val open: Boolean, val 
 
 /** Boundary for reading the change proposals of the user's projects. */
 fun interface ProposalSource {
-    /** Null when there is no key. Throws [ProposalKeyRejected] or any other error; never a partial result. */
+    /**
+     * Null when there is no key. Throws [ProposalKeyRejected] or any other error; never a partial result.
+     * [since] is only a hint of how far back proposals can be: older ones may be left out. Must end on its own,
+     * because no other check starts meanwhile.
+     */
     suspend fun proposals(since: Long): List<Proposal>?
 }
 
@@ -120,7 +124,8 @@ class ProposalCheck(
         // A clock that was set back must not stop the checks until it catches up.
         val recent = previouslyAskedAt != null && now - previouslyAskedAt in 0 until CHECK_INTERVAL
         if (recent && !ignoreInterval) return
-        val since = contents.ideas.mapNotNull(Idea::awaitingProposalSince).minOrNull() ?: return
+        // Not the last send: a proposal from an earlier one may still be open, and it holds the idea back.
+        val since = contents.ideas.filter { it.awaitingProposalSince() != null }.minOfOrNull(Idea::createdAt) ?: return
         lastAskedAt = now
         val proposals = try {
             source.proposals(since)
