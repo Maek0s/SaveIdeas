@@ -38,6 +38,19 @@ macOS sigue previsto para una fase posterior.
 - **Completa.** Abre una idea terminada y pulsa **Completar idea**: se quita su recordatorio y pasa a **Completadas**, al final de la lista. Para recuperarla, ábrela y pulsa **Volver a ideas**. Funciona en Android y Windows; todavía no está en la versión 1.1.0.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir, elegir o crear su proyecto y guardar directamente en el cuaderno.
 - **Envía a desarrollo.** En Android, pulsa **Enviar a desarrollo** en una idea para que Claude empiece a trabajar en ella en la nube. Después, la lista la marca como **En desarrollo** y **Ver en Claude** abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Conexión**.
+- **Se completan solas.** En Android, las ideas enviadas a desarrollo pueden pasar a **Completadas** cuando aceptas sus cambios en GitHub. Es opcional y [se configura una vez](#completar-ideas-desde-github); todavía no está en la versión 1.1.0.
+
+## Completar ideas desde GitHub
+
+Solo ocurre en Android y todavía no está en la versión 1.1.0. Al abrir la app o volver a ella, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) de tus repositorios, como mucho una vez cada 5 minutos. Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
+
+1. En GitHub, abre **Settings → Developer settings → Personal access tokens → Fine-grained tokens** y crea un [token de acceso detallado](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). Elige **All repositories** y un único permiso: **Pull requests**, de lectura. GitHub añade **Metadata**, también de lectura.
+2. En SaveIdeas, abre una idea, pulsa **Conexión** y pega el token en **GitHub (opcional)**.
+3. En las instrucciones de tu tarea de Claude, añade esta norma: «En la descripción de cada propuesta de cambios, escribe `[idea:<ID>]` en una línea propia, con el ID de la idea que has recibido».
+
+SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en la lista y puedes completarla a mano.
+
+El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Conexión**. Cuando el token caduca o lo eliminas en GitHub, la lista te avisa para que lo cambies.
 
 ## Ideas de ejemplo
 
@@ -60,7 +73,12 @@ SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno.
 | Android | Almacenamiento privado de la aplicación |
 | Windows | `%LOCALAPPDATA%\SaveIdeas\notebook.json` |
 
-Solo **Enviar a desarrollo** usa internet: manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas. La clave de la conexión se guarda cifrada en el móvil.
+SaveIdeas solo usa internet en Android y para dos cosas:
+
+- **Enviar a desarrollo** manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas.
+- **Completar ideas desde GitHub**, si guardas un token, lee tus propuestas de cambios. No envía a GitHub nada de tus ideas.
+
+La clave de Claude y el token de GitHub se guardan cifrados en el móvil, cada uno por separado.
 
 ## Compilar y ejecutar
 
@@ -93,9 +111,9 @@ El APK se genera en `androidApp/build/outputs/apk/debug/` y el MSI en `notebook/
 | Ruta | Responsabilidad |
 | --- | --- |
 | [`notebook/src/commonMain`](notebook/src/commonMain) | Dominio, casos de uso, almacenamiento JSON e interfaz compartida con Kotlin y Compose Multiplatform |
-| [`androidApp`](androidApp) | Actividades Android con Jetpack Compose, widget de pantalla de inicio y envío de ideas a Claude |
+| [`androidApp`](androidApp) | Actividades Android con Jetpack Compose, widget de pantalla de inicio, envío de ideas a Claude y consulta de propuestas en GitHub |
 | [`notebook/src/desktopMain`](notebook/src/desktopMain) | Entrada y empaquetado para Windows con Compose Desktop |
 | [`notebook/src/commonTest`](notebook/src/commonTest) | Pruebas de persistencia, compatibilidad de datos, búsqueda y categorías |
-| [`androidApp/src/test`](androidApp/src/test) | Pruebas de la conexión con Claude y del envío |
+| [`androidApp/src/test`](androidApp/src/test) | Pruebas de las conexiones con Claude y GitHub, del envío y de la consulta de propuestas |
 
-El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` es el contrato del envío y su implementación está en `androidApp`.
+El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` es el contrato del envío y `ProposalSource`, el de la consulta de propuestas; sus implementaciones están en `androidApp`.

@@ -13,7 +13,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.ConnectorSettings
 import com.maek0s.saveideas.application.InvalidConnection
+import com.maek0s.saveideas.application.ProposalCheck
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Runs a change of the connection; returns null when done, else the message for the user. */
@@ -29,39 +31,73 @@ internal suspend fun connectionIssue(fallback: String, change: suspend () -> Uni
     fallback
 }
 
-/** Where the address and key that [settings] keeps are typed; the saved key is never shown. */
-@Composable
-internal fun ConnectionScreen(settings: ConnectorSettings, onClose: () -> Unit, handleBack: NotebookBackHandler) {
-    val colors = notebookColors
-    val scope = rememberCoroutineScope()
-    val savedAddress by settings.address.collectAsState()
-    var address by rememberSaveable { mutableStateOf(settings.address.value.orEmpty()) }
-    // Not saveable, so Android never stores the typed key with the screen state.
-    var key by remember { mutableStateOf("") }
-    var working by remember { mutableStateOf(false) }
-    var issue by remember { mutableStateOf<String?>(null) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
+/** Runs one change of the saved keys at a time, so no part of the screen is used while another is saving. */
+@Stable
+internal class ConnectionChanges(private val scope: CoroutineScope) {
+    var working by mutableStateOf(false)
+        private set
 
-    val goBack = {
-        when {
-            working -> Unit
-            deleting -> { issue = null; deleting = false }
-            else -> onClose()
-        }
-    }
-
-    fun change(fallback: String, action: suspend () -> Unit, onDone: () -> Unit) {
+    /** Ignored while another one is running. [onResult] receives null when done, else the message for the user. */
+    fun run(fallback: String, change: suspend () -> Unit, onResult: (issue: String?) -> Unit) {
         if (working) return
         working = true
-        issue = null
         scope.launch {
             try {
-                val failure = connectionIssue(fallback, action)
-                if (failure == null) onDone() else issue = failure
+                onResult(connectionIssue(fallback, change))
             } finally {
                 working = false
             }
         }
+    }
+}
+
+/** What Back does in the connection screen. */
+internal enum class BackStep { Wait, KeepConnection, KeepToken, Close }
+
+internal fun backStep(working: Boolean, deletingConnection: Boolean, deletingToken: Boolean): BackStep = when {
+    working -> BackStep.Wait
+    // This confirmation covers the whole screen, the one of the token included.
+    deletingConnection -> BackStep.KeepConnection
+    deletingToken -> BackStep.KeepToken
+    else -> BackStep.Close
+}
+
+/**
+ * Where the address and key that [settings] keeps are typed, and below them the token of [proposals], if accepted
+ * changes are looked up. The saved keys are never shown.
+ */
+@Composable
+internal fun ConnectionScreen(
+    settings: ConnectorSettings,
+    proposals: ProposalCheck?,
+    onClose: () -> Unit,
+    handleBack: NotebookBackHandler,
+) {
+    val colors = notebookColors
+    val scope = rememberCoroutineScope()
+    val savedAddress by settings.address.collectAsState()
+    var address by rememberSaveable { mutableStateOf(settings.address.value.orEmpty()) }
+    // Not saveable, so Android never stores the typed keys with the screen state.
+    var key by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    val changes = remember(scope) { ConnectionChanges(scope) }
+    val working = changes.working
+    var issue by remember { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var deletingToken by rememberSaveable { mutableStateOf(false) }
+
+    val goBack = {
+        when (backStep(changes.working, deleting, deletingToken)) {
+            BackStep.Wait -> Unit
+            BackStep.KeepConnection -> { issue = null; deleting = false }
+            BackStep.KeepToken -> deletingToken = false
+            BackStep.Close -> onClose()
+        }
+    }
+
+    fun change(fallback: String, action: suspend () -> Unit, onDone: () -> Unit) {
+        issue = null
+        changes.run(fallback, action) { failure -> if (failure == null) onDone() else issue = failure }
     }
 
     val scroll = key(deleting) { rememberScrollState() }
@@ -123,6 +159,16 @@ internal fun ConnectionScreen(settings: ConnectorSettings, onClose: () -> Unit, 
                                 )
                             }
                         }
+                    }
+                    if (proposals != null && !deleting) {
+                        Spacer(Modifier.height(4.dp))
+                        NotebookDivider()
+                        Spacer(Modifier.height(4.dp))
+                        GitHubConnection(
+                            proposals, changes,
+                            token = token, onTokenChange = { token = it },
+                            deleting = deletingToken, onDeletingChange = { deletingToken = it },
+                        )
                     }
                 }
             }

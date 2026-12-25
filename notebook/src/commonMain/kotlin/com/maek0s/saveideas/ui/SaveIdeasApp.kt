@@ -74,6 +74,8 @@ fun SaveIdeasApp(
     var manageCategories by rememberSaveable { mutableStateOf(false) }
     var showProjects by rememberSaveable { mutableStateOf(false) }
     var manageProjects by rememberSaveable { mutableStateOf(false) }
+    var showConnection by rememberSaveable { mutableStateOf(false) }
+    val keyRejected = development?.proposals?.keyRejected?.collectAsState()?.value == true
     val ideas = contents?.ideas.orEmpty()
     val categories = contents?.categories.orEmpty()
     val projects = contents?.projects.orEmpty()
@@ -114,6 +116,7 @@ fun SaveIdeasApp(
         if (openIdeaId != null && contents != null) {
             if (ideas.any { it.id == openIdeaId } && editorId == null) {
                 showCategories = false; manageCategories = false; showProjects = false; manageProjects = false
+                showConnection = false
                 editorId = openIdeaId
             }
             onIdeaOpened()
@@ -151,6 +154,13 @@ fun SaveIdeasApp(
                     handleBack = handleBack,
                     development = development,
                     openConversation = openConversation,
+                )
+            }
+            showConnection && development != null -> {
+                ConnectionScreen(
+                    development.settings, development.proposals,
+                    onClose = { showConnection = false },
+                    handleBack = handleBack,
                 )
             }
             manageCategories -> {
@@ -261,15 +271,20 @@ fun SaveIdeasApp(
                         }
                         if (state.error != null) {
                             item(key = "error") {
-                                Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    NotebookText(
-                                        state.error.orEmpty(),
-                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                        color = notebookColors.danger,
-                                    )
+                                ListIssue(state.error.orEmpty()) {
                                     if (contents == null) {
                                         NotebookButton("Volver a intentar", { scope.launch { model.load() } }, style = ActionStyle.Secondary)
                                     }
+                                }
+                            }
+                        }
+                        if (keyRejected) {
+                            item(key = "rejectedKey") {
+                                ListIssue("GitHub no reconoce la clave. Revísala en Conexión.") {
+                                    NotebookButton("Conexión", {
+                                        model.clearError()
+                                        showConnection = true
+                                    }, enabled = !state.busy, style = ActionStyle.Secondary)
                                 }
                             }
                         }
@@ -309,5 +324,14 @@ fun SaveIdeasApp(
                 }
             }
         }
+    }
+}
+
+/** A problem shown above the ideas, followed by the button that solves it, if any. */
+@Composable
+private fun ListIssue(message: String, action: @Composable () -> Unit) {
+    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NotebookText(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = notebookColors.danger)
+        action()
     }
 }

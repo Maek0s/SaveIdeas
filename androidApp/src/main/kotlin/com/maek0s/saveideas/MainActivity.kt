@@ -43,6 +43,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Only starts it: the answer arrives in the background, whatever happens to this screen.
+        (application as SaveIdeasApplication).development.proposals?.check()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(IDEA_ID)?.let { ideaToOpen = it }

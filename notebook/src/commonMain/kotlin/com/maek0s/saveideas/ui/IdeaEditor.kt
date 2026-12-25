@@ -112,7 +112,7 @@ internal fun IdeaEditor(
             return
         }
         Managing.Connection -> if (development != null) {
-            ConnectionScreen(development.settings, onClose = { managing = null }, handleBack = handleBack)
+            ConnectionScreen(development.settings, development.proposals, onClose = { managing = null }, handleBack = handleBack)
             return
         }
         null -> Unit
