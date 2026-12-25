@@ -16,8 +16,8 @@ SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece
 
 | Plataforma | Descarga |
 | --- | --- |
-| Android | [APK de pruebas v1.0.6](https://github.com/Maek0s/SaveIdeas/releases/download/v1.0.6/SaveIdeas-v1.0.6-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
-| Windows | [Instalador MSI v1.0.6](https://github.com/Maek0s/SaveIdeas/releases/download/v1.0.6/SaveIdeas-v1.0.6-Windows-x64.msi) para Windows x64, con Java incluido |
+| Android | [APK de pruebas v1.1.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.1.0/SaveIdeas-v1.1.0-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
+| Windows | [Instalador MSI v1.1.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.1.0/SaveIdeas-v1.1.0-Windows-x64.msi) para Windows x64, con Java incluido |
 
 [Ver las notas de versión y todas las descargas](https://github.com/Maek0s/SaveIdeas/releases).
 
@@ -36,7 +36,7 @@ macOS sigue previsto para una fase posterior.
 - **Organiza.** Desde **Administrar categorías** puedes crear, renombrar y eliminar categorías reutilizables. Al eliminar una, SaveIdeas retira esa asignación de las ideas asociadas.
 - **Encuentra.** Busca por título o contenido, usa **Categorías** para filtrar y marca con una estrella las ideas que quieras tener a mano.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir, elegir o crear su proyecto y guardar directamente en el cuaderno.
-- **Envía a desarrollo.** En Android, pulsa **Enviar a desarrollo** en una idea para que Claude empiece a trabajar en ella en la nube. Después, la lista la marca como **En desarrollo** y **Ver en Claude** abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Conexión**. Todavía no está incluido en la versión 1.0.6.
+- **Envía a desarrollo.** En Android, pulsa **Enviar a desarrollo** en una idea para que Claude empiece a trabajar en ella en la nube. Después, la lista la marca como **En desarrollo** y **Ver en Claude** abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Conexión**.
 
 ## Ideas de ejemplo
 
