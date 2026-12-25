@@ -21,38 +21,35 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
+import com.maek0s.saveideas.domain.ProjectFilter
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-/** Shown when no idea passes the filters; [anyCompleted] is whether a completed one does. */
-@Composable
-internal fun EmptyNotebook(
+/** Title and hint for a list where no idea passes the filters; [anyCompleted] is whether a completed one does. */
+internal fun emptyNotebookTexts(
     searching: Boolean,
     favorites: Boolean,
     categoryFiltered: Boolean,
-    projectFiltered: Boolean,
+    project: ProjectFilter,
     completedView: Boolean,
     anyCompleted: Boolean,
-) {
-    val title = when {
-        searching -> "No hay coincidencias"
-        categoryFiltered || projectFiltered -> "No hay ideas en esta vista"
-        favorites -> "Aún no tienes favoritas"
-        completedView -> "No hay ideas completadas"
-        anyCompleted -> "No tienes ideas pendientes"
-        else -> "Todavía no hay ideas"
+): Pair<String, String> = when {
+    searching -> "No hay coincidencias" to "Prueba con otro término."
+    categoryFiltered -> "No hay ideas en esta vista" to "Cambia el filtro o asigna esta categoría a una idea."
+    project != ProjectFilter.All -> "No hay ideas en esta vista" to when {
+        !completedView -> "Pulsa Nueva idea para añadir la primera aquí."
+        project == ProjectFilter.Unassigned -> "Aquí verás las ideas sin proyecto que completes."
+        else -> "Aquí verás las ideas de este proyecto que completes."
     }
-    val hint = when {
-        searching -> "Prueba con otro término."
-        categoryFiltered -> "Cambia el filtro o asigna esta categoría a una idea."
-        projectFiltered && completedView -> "Aquí verás las ideas de este proyecto que completes."
-        projectFiltered -> "Pulsa Nueva idea para añadir la primera aquí."
-        favorites -> "Marca con una estrella las ideas que quieras tener a mano."
-        completedView -> "Abre una idea y pulsa Completar idea."
-        anyCompleted -> "Pulsa Nueva idea para apuntar otra."
-        else -> "Pulsa Nueva idea para empezar."
-    }
+    favorites -> "Aún no tienes favoritas" to "Marca con una estrella las ideas que quieras tener a mano."
+    completedView -> "No hay ideas completadas" to "Abre una idea y pulsa Completar idea."
+    anyCompleted -> "No tienes ideas pendientes" to "Pulsa Nueva idea para apuntar otra."
+    else -> "Todavía no hay ideas" to "Pulsa Nueva idea para empezar."
+}
+
+@Composable
+internal fun EmptyNotebook(title: String, hint: String) {
     Column(Modifier.padding(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         NotebookText(title, role = TextRole.Card)
         NotebookText(hint, role = TextRole.Small, color = notebookColors.secondary)

@@ -15,6 +15,7 @@ import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.SendFailure
 import com.maek0s.saveideas.application.mayHaveArrived
 import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaSubmission
 
 /** Which button sends the idea; [Resend] may start a second development, so it asks first. */
 internal enum class SendButton { Send, Sending, Resend }
@@ -46,11 +47,19 @@ internal fun DevelopmentSection(
     onResend: () -> Unit,
     openConversation: (String) -> Unit,
 ) {
+    val submission = idea?.submission
+    if (idea?.completion != null) {
+        if (submission != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                NotebookDivider()
+                NotebookText("Desarrollo", role = TextRole.Action)
+                SentIdea(submission, enabled, openConversation)
+            }
+        }
+        return
+    }
     val deliveries by development.deliveries.collectAsState()
     val delivery = idea?.let { deliveries[it.id] }
-    val submission = idea?.submission
-    val completed = idea?.completion != null
-    if (completed && submission == null) return
     val unconfirmed = idea?.unconfirmedSendAt != null
     val button = sendButton(submission != null, unconfirmed, delivery)
     val failure = visibleFailure(unconfirmed, delivery)
@@ -63,30 +72,43 @@ internal fun DevelopmentSection(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             NotebookText("Desarrollo", role = TextRole.Action)
-            if (!completed) NotebookButton("Conexión", onConnection, enabled = enabled, style = ActionStyle.Quiet)
+            NotebookButton("Conexión", onConnection, enabled = enabled, style = ActionStyle.Quiet)
         }
-        if (button == SendButton.Sending && !completed) {
+        if (button == SendButton.Sending) {
             NotebookButton("Enviando…", {}, enabled = false, style = ActionStyle.Secondary)
         } else if (submission != null) {
-            NotebookText("Enviada el ${shortDate(submission.sentAt)}")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NotebookButton(
-                    "Ver en Claude", { openConversation(submission.conversationUrl) },
-                    enabled = enabled, style = ActionStyle.Secondary,
-                )
-                if (!completed) NotebookButton("Enviar de nuevo", onResend, enabled = enabled, style = ActionStyle.Quiet)
+            SentIdea(submission, enabled, openConversation) {
+                NotebookButton("Enviar de nuevo", onResend, enabled = enabled, style = ActionStyle.Quiet)
             }
         } else if (button == SendButton.Resend) {
             NotebookButton("Enviar de nuevo", onResend, enabled = enabled, style = ActionStyle.Secondary)
         } else {
             NotebookButton("Enviar a desarrollo", onSend, enabled = enabled, style = ActionStyle.Secondary)
         }
-        if (failure != null && !completed) {
+        if (failure != null) {
             NotebookText(
                 failure.message,
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = notebookColors.danger,
             )
         }
+    }
+}
+
+/** When the idea was sent and its conversation, followed by any other [actions]. */
+@Composable
+private fun SentIdea(
+    submission: IdeaSubmission,
+    enabled: Boolean,
+    openConversation: (String) -> Unit,
+    actions: @Composable () -> Unit = {},
+) {
+    NotebookText("Enviada el ${shortDate(submission.sentAt)}")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NotebookButton(
+            "Ver en Claude", { openConversation(submission.conversationUrl) },
+            enabled = enabled, style = ActionStyle.Secondary,
+        )
+        actions()
     }
 }

@@ -224,20 +224,17 @@ fun SaveIdeasApp(
                                     showCategories = true
                                 }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet)
                             }
-                            // Wraps, so a long heading or large text does not lose its end to the Proyectos button.
+                            // Wraps instead of squeezing the heading, which would break its words with large text.
                             FlowRow(
                                 Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
+                                NotebookText(heading, Modifier.semantics { heading() }, role = TextRole.Section, maxLines = 2)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    NotebookText(
-                                        heading,
-                                        Modifier.weight(1f, fill = false).semantics { heading() }, role = TextRole.Section, maxLines = 2,
-                                    )
                                     if (contents != null) {
                                         NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
                                     }
@@ -247,10 +244,12 @@ fun SaveIdeasApp(
                                         IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
                                     }
                                 }
-                                NotebookButton("Proyectos", {
-                                    model.clearError()
-                                    showProjects = true
-                                }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                    NotebookButton("Proyectos", {
+                                        model.clearError()
+                                        showProjects = true
+                                    }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
+                                }
                             }
                             if (activeCategory != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,14 +279,15 @@ fun SaveIdeasApp(
                             }
                         } else if (contents != null && filtered.isEmpty()) {
                             item(key = "empty") {
-                                EmptyNotebook(
+                                val (title, hint) = emptyNotebookTexts(
                                     searching = query.isNotBlank(),
                                     favorites = favorites,
                                     categoryFiltered = activeCategory != null,
-                                    projectFiltered = activeProject != ProjectFilter.All,
+                                    project = activeProject,
                                     completedView = completed,
                                     anyCompleted = completedIdeas.isNotEmpty(),
                                 )
+                                EmptyNotebook(title, hint)
                             }
                         }
                         items(filtered, key = Idea::id) { idea ->

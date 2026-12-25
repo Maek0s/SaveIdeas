@@ -35,9 +35,17 @@ private enum class Confirmation { Discard, Delete, Resend }
 private enum class Managing { Categories, Projects, NewProject, Connection }
 
 /**
+ * Whether the editor shows something that is not in [stored]. A [completed] idea has no reminder section, so a
+ * reminder left from before it was completed does not count.
+ */
+internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft, completed: Boolean): Boolean =
+    draft.title != stored.title || draft.details != stored.details || draft.projectId != stored.projectId ||
+        draft.categoryIds.toSet() != stored.categoryIds.toSet() || !completed && draft.remindAt != stored.remindAt
+
+/**
  * Editor of one idea.
  *
- * [onComplete] receives the idea just stored and completes it or, if [idea] was already completed, takes it back;
+ * [onComplete] receives the idea as stored and completes it or, if [idea] was already completed, takes it back;
  * the editor closes when it returns true. Null hides the action.
  */
 @Composable
@@ -110,13 +118,22 @@ internal fun IdeaEditor(
         null -> Unit
     }
 
+    fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt)
+    fun hasUnsavedChanges(): Boolean {
+        val stored = IdeaDraft(
+            title = idea?.title.orEmpty(),
+            details = idea?.details.orEmpty(),
+            categoryIds = initialCategoryIds.filter(availableIds::contains),
+            projectId = initialProjectId?.takeIf(projectIds::contains),
+            remindAt = idea?.remindAt,
+        )
+        return unsavedChanges(draft(), stored, completed = completion != null)
+    }
     val close = {
         when {
             busy -> Unit
             confirm != null -> confirm = null
-            title != idea?.title.orEmpty() || details != idea?.details.orEmpty() ||
-                selectedProjectId != initialProjectId?.takeIf(projectIds::contains) || remindAt != idea?.remindAt ||
-                selectedIds.toSet() != initialCategoryIds.filter(availableIds::contains).toSet() -> confirm = Confirmation.Discard
+            hasUnsavedChanges() -> confirm = Confirmation.Discard
             else -> onClose()
         }
     }
@@ -126,7 +143,6 @@ internal fun IdeaEditor(
         titleFocus.requestFocus()
         return false
     }
-    fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt)
     val save: () -> Unit = {
         if (requireTitle()) scope.launch { if (onSave(draft()) != null) onClose() }
     }
@@ -139,8 +155,9 @@ internal fun IdeaEditor(
     fun complete(onComplete: suspend (Idea) -> Boolean) {
         if (!requireTitle()) return
         scope.launch {
-            val saved = saveInPlace() ?: return@launch
-            if (onComplete(saved)) onClose()
+            // Saving counts as an edit, so an idea without changes keeps its date.
+            val stored = if (idea == null || hasUnsavedChanges()) saveInPlace() ?: return@launch else idea
+            if (onComplete(stored)) onClose()
         }
     }
     fun send(development: IdeaDevelopment, confirmed: Boolean) {

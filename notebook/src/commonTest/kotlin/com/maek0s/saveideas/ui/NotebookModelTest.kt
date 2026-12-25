@@ -10,6 +10,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.ProjectFilter
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +86,71 @@ class NotebookModelTest {
         assertEquals(completedOn, ideaDate(pending.copy(completion = byProposal)))
         assertEquals(completedOn, completionText(byHand))
         assertEquals("$completedOn · Cambios aceptados en GitHub", completionText(byProposal))
+    }
+
+    @Test
+    fun knowsWhenTheEditorHasUnsavedChanges() {
+        val stored = IdeaDraft("Idea", "Detalles", listOf("a", "b"), "proyecto", remindAt = 1_000)
+
+        assertFalse(unsavedChanges(stored, stored, completed = false))
+        assertFalse(unsavedChanges(stored.copy(categoryIds = listOf("b", "a")), stored, completed = false))
+        val edits = listOf(
+            stored.copy(title = "Otra"),
+            stored.copy(details = ""),
+            stored.copy(categoryIds = listOf("a")),
+            stored.copy(projectId = null),
+        )
+        for (edit in edits) for (completed in listOf(false, true)) {
+            assertTrue(unsavedChanges(edit, stored, completed), "$edit, completed = $completed")
+        }
+
+        // The editor of a completed idea does not show the reminder it may still hold.
+        val withoutReminder = stored.copy(remindAt = null)
+        assertTrue(unsavedChanges(stored, withoutReminder, completed = false))
+        assertFalse(unsavedChanges(stored, withoutReminder, completed = true))
+    }
+
+    @Test
+    fun explainsWhyTheListIsEmpty() {
+        fun texts(
+            searching: Boolean = false,
+            favorites: Boolean = false,
+            categoryFiltered: Boolean = false,
+            project: ProjectFilter = ProjectFilter.All,
+            completedView: Boolean = false,
+            anyCompleted: Boolean = false,
+        ) = emptyNotebookTexts(searching, favorites, categoryFiltered, project, completedView, anyCompleted)
+        val project = ProjectFilter.Only("proyecto")
+        val nothingHere = "No hay ideas en esta vista"
+
+        assertEquals("Todavía no hay ideas" to "Pulsa Nueva idea para empezar.", texts())
+        assertEquals("No tienes ideas pendientes" to "Pulsa Nueva idea para apuntar otra.", texts(anyCompleted = true))
+        assertEquals("No hay ideas completadas" to "Abre una idea y pulsa Completar idea.", texts(completedView = true))
+        for (filter in listOf(project, ProjectFilter.Unassigned)) {
+            assertEquals(nothingHere to "Pulsa Nueva idea para añadir la primera aquí.", texts(project = filter, anyCompleted = true))
+        }
+        assertEquals(
+            nothingHere to "Aquí verás las ideas de este proyecto que completes.",
+            texts(project = project, completedView = true),
+        )
+        assertEquals(
+            nothingHere to "Aquí verás las ideas sin proyecto que completes.",
+            texts(project = ProjectFilter.Unassigned, completedView = true),
+        )
+        for (completedView in listOf(false, true)) {
+            assertEquals(
+                "Aún no tienes favoritas" to "Marca con una estrella las ideas que quieras tener a mano.",
+                texts(favorites = true, completedView = completedView),
+            )
+            assertEquals(
+                nothingHere to "Cambia el filtro o asigna esta categoría a una idea.",
+                texts(categoryFiltered = true, project = project, favorites = true, completedView = completedView),
+            )
+            assertEquals(
+                "No hay coincidencias" to "Prueba con otro término.",
+                texts(searching = true, categoryFiltered = true, project = project, completedView = completedView),
+            )
+        }
     }
 
     @Test
