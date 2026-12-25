@@ -2,6 +2,7 @@ package com.maek0s.saveideas.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -12,6 +13,7 @@ import com.maek0s.saveideas.application.sync.NotebookSync
 import com.maek0s.saveideas.application.sync.SignInFailed
 import com.maek0s.saveideas.application.sync.SyncStatus
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -74,6 +76,9 @@ internal fun deletionNotice(signedIn: Boolean, confirming: Boolean, synchronized
 internal fun otherAccountNotice(email: String): String =
     "Las ideas de este dispositivo se subirán a ${email.ifBlank { "otra cuenta" }}."
 
+/** How an action of the user ended. Two with the same text are different ones. */
+internal class AccessResult(val text: String, val failed: Boolean = true)
+
 /**
  * Enters and leaves the account of [sync]. There is one for every screen of the app, and its [scope], in the main
  * thread, outlives them: Android opens a screen again when it is rotated, and the user may leave it while the browser
@@ -88,8 +93,11 @@ class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
         private set
     internal var signingOut by mutableStateOf(false)
         private set
-    internal var issue by mutableStateOf<String?>(null)
+    internal var result by mutableStateOf<AccessResult?>(null)
         private set
+
+    /** The screen that showed [result]. */
+    private var reader: Long? = null
 
     /** True when the session was closed but is still stored in this device; [signOut] tries again. */
     internal var sessionLeft by mutableStateOf(false)
@@ -102,7 +110,7 @@ class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
     /** Also while an earlier one waits, which is cancelled: the user may have closed the browser. */
     internal fun signIn() {
         attempt?.cancel()
-        issue = null
+        result = null
         signingIn = true
         awaitingResult = true
         val next = scope.launch(start = CoroutineStart.LAZY) {
@@ -110,7 +118,7 @@ class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
             try {
                 val failure = signInIssue()
                 // An earlier one that already had its code may fail much later.
-                if (attempt === self) issue = failure
+                if (attempt === self) show(failure?.let(::AccessResult))
             } finally {
                 if (attempt === self) signingIn = false
             }
@@ -137,12 +145,13 @@ class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
         attempt?.cancel()
         attempt = null
         signingIn = false
-        issue = null
+        result = null
         signingOut = true
         scope.launch {
             try {
                 sync.signOut()
                 sessionLeft = false
+                show(AccessResult("Has cerrado la sesión.", failed = false))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -176,14 +185,20 @@ class SyncAccess(val sync: NotebookSync, private val scope: CoroutineScope) {
     /** Shows the failure of a sign-in finished after a restart, only once. */
     internal fun showUnseenFailure() {
         if (!sync.signInFailed.value) return
-        issue = SIGN_IN_FAILED
+        show(AccessResult(SIGN_IN_FAILED))
         sync.forgetSignInFailure()
     }
 
-    /** The user closes the connection screen: what was already read is not shown again. */
-    internal fun leaveScreen() {
-        issue = null
-        awaitingResult = false
+    private fun show(result: AccessResult?) {
+        reader = null
+        this.result = result
+    }
+
+    /** The [result] for [screen]: another one, opened later, does not show again what was already read. */
+    internal fun resultFor(screen: Long): AccessResult? = result?.takeIf { reader == null || reader == screen }
+
+    internal fun resultShown(screen: Long) {
+        if (reader == null) reader = screen
     }
 }
 
@@ -203,6 +218,10 @@ internal fun SyncSection(access: SyncAccess) {
         }
     }
     LaunchedEffect(unseenFailure) { access.showUnseenFailure() }
+    // The same after rotating the screen, but not when it is opened again, however it was closed.
+    val screen = rememberSaveable { Random.nextLong() }
+    val result = access.resultFor(screen)
+    LaunchedEffect(result) { if (result != null) access.resultShown(screen) }
     val settled = access.awaitingResult && !access.signingIn && status != SyncStatus.Working
     LaunchedEffect(status, settled) {
         if (settled) {
@@ -233,19 +252,25 @@ internal fun SyncSection(access: SyncAccess) {
                 NotebookText(it, read, color = if (problem) notebookColors.danger else notebookColors.secondary)
             }
         }
-        access.issue?.let { NotebookText(it, announced, color = notebookColors.danger) }
+        result?.let {
+            NotebookText(it.text, announced, color = if (it.failed) notebookColors.danger else notebookColors.secondary)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val enabled = !access.signingOut
             val entering = account == null || !confirming && status == SyncStatus.Expired
             if (entering && access.signingIn) NotebookButton("Esperando al navegador…", {}, announced, enabled = false)
-            // A single button that changes, so that it keeps the keyboard focus.
-            val (label, action, style) = when {
-                entering && access.signingIn -> Triple("Volver a intentar", access::signIn, ActionStyle.Secondary)
-                entering -> Triple("Entrar con Google", access::signIn, ActionStyle.Primary)
-                confirming -> Triple("Continuar", access::acceptAccount, ActionStyle.Primary)
-                else -> Triple("Sincronizar ahora", access::syncNow, ActionStyle.Secondary)
+            if (account != null && confirming) {
+                // Apart from the others, so that it never has the focus of the earlier one: a second Enter would accept.
+                NotebookButton("Continuar", access::acceptAccount, enabled = enabled)
+            } else {
+                // A single button that changes, so that it keeps the keyboard focus.
+                val (label, action, style) = when {
+                    entering && access.signingIn -> Triple("Volver a intentar", access::signIn, ActionStyle.Secondary)
+                    entering -> Triple("Entrar con Google", access::signIn, ActionStyle.Primary)
+                    else -> Triple("Sincronizar ahora", access::syncNow, ActionStyle.Secondary)
+                }
+                NotebookButton(label, action, enabled = enabled, style = style)
             }
-            NotebookButton(label, action, enabled = enabled, style = style)
             if (account != null) {
                 NotebookButton("Cerrar sesión", access::signOut, enabled = enabled, style = ActionStyle.Quiet)
             } else if (access.sessionLeft) {

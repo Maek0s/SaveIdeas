@@ -122,7 +122,6 @@ fun SaveIdeasApp(
             val idea = ideas.find { it.id == openIdeaId }
             if (idea != null && editorId == null) {
                 showCategories = false; manageCategories = false; showProjects = false; manageProjects = false
-                if (showConnection) sync?.leaveScreen()
                 showConnection = false
                 openEditor(idea)
             }

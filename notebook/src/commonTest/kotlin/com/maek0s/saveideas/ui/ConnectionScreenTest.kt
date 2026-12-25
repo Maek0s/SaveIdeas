@@ -197,7 +197,7 @@ class ConnectionScreenTest {
         answer.complete(Unit)
         runCurrent()
         assertFalse(phone.access.signingIn)
-        assertNull(phone.access.issue)
+        assertNull(phone.access.result?.text)
         assertEquals("ana", phone.account.user.value?.id)
     }
 
@@ -210,13 +210,11 @@ class ConnectionScreenTest {
         )) {
             phone.account.signingIn = { throw error }
             phone.access.signIn()
-            assertNull(phone.access.issue)
+            assertNull(phone.access.result?.text)
             runCurrent()
-            assertEquals(text, phone.access.issue)
+            assertEquals(text, phone.access.result?.text)
             assertFalse(phone.access.signingIn)
         }
-        phone.access.leaveScreen()
-        assertNull(phone.access.issue)
     }
 
     @Test
@@ -240,7 +238,7 @@ class ConnectionScreenTest {
         exchange.complete(Unit)
         runCurrent()
         assertTrue(phone.access.signingIn)
-        assertNull(phone.access.issue)
+        assertNull(phone.access.result?.text)
         assertFalse(phone.sync.signInFailed.value)
     }
 
@@ -251,7 +249,7 @@ class ConnectionScreenTest {
         phone.access.signIn()
         runCurrent()
         assertFalse(phone.access.signingIn)
-        assertNull(phone.access.issue)
+        assertNull(phone.access.result?.text)
     }
 
     @Test
@@ -264,8 +262,19 @@ class ConnectionScreenTest {
         assertFalse(phone.access.signingIn)
         runCurrent()
         assertFalse(phone.access.signingOut)
-        assertNull(phone.access.issue)
+        assertEquals(false, phone.access.result?.failed)
         assertNull(phone.account.user.value)
+    }
+
+    @Test
+    fun signingOutSaysThatItWorked() = runTest {
+        val phone = Access(this, user = "ana")
+        phone.access.signOut()
+        assertNull(phone.access.result?.text)
+        runCurrent()
+        assertEquals("Has cerrado la sesión.", phone.access.result?.text)
+        phone.access.signIn()
+        assertNull(phone.access.result?.text)
     }
 
     @Test
@@ -276,9 +285,6 @@ class ConnectionScreenTest {
         assertTrue(phone.access.signingOut)
         runCurrent()
         assertFalse(phone.access.signingOut)
-        assertTrue(phone.access.sessionLeft)
-        // It is still true when the user comes back.
-        phone.access.leaveScreen()
         assertTrue(phone.access.sessionLeft)
 
         phone.account.signingOut = {}
@@ -328,22 +334,28 @@ class ConnectionScreenTest {
 
         phone.access.signIn()
         assertTrue(phone.access.announces(ready))
-        phone.access.leaveScreen()
-        assertFalse(phone.access.announces(ready))
     }
 
     @Test
     fun aFailureNobodySawIsShownOnce() = runTest {
         val phone = Access(this)
         phone.access.showUnseenFailure()
-        assertNull(phone.access.issue)
+        assertNull(phone.access.result?.text)
         phone.account.finishing = { error("no network") }
         runCatching { phone.sync.finishSignIn("code") }
 
         phone.access.showUnseenFailure()
-        assertEquals(signInFailure, phone.access.issue)
-        phone.access.leaveScreen()
+        assertEquals(signInFailure, phone.access.result?.text)
+        phone.access.resultShown(screen = 1)
         phone.access.showUnseenFailure()
-        assertNull(phone.access.issue)
+        // The same screen after rotating it, and one that is opened later.
+        assertEquals(signInFailure, phone.access.resultFor(screen = 1)?.text)
+        assertNull(phone.access.resultFor(screen = 2))
+
+        // The next failure has not been read, although it says the same.
+        phone.account.signingIn = { error("no network") }
+        phone.access.signIn()
+        runCurrent()
+        assertEquals(signInFailure, phone.access.resultFor(screen = 2)?.text)
     }
 }
