@@ -2,6 +2,7 @@ package com.maek0s.saveideas.github
 
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.application.ProposalKeyRejected
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -10,6 +11,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,8 +68,11 @@ class GitHubProposalsTest {
         answers[pulls("usuario/proyecto")] = json(pulls.joinToString(",", "[", "]"))
     }
 
-    private fun source(readTimeoutMillis: Int = 5_000) =
-        GitHubProposals(server.url("/").toString().removeSuffix("/"), readTimeoutMillis = readTimeoutMillis) { KEY }
+    private fun source(readTimeoutMillis: Int = 5_000, totalTimeoutMillis: Long = 30_000) = GitHubProposals(
+        server.url("/").toString().removeSuffix("/"),
+        readTimeoutMillis = readTimeoutMillis,
+        totalTimeoutMillis = totalTimeoutMillis,
+    ) { KEY }
 
     private fun read(source: GitHubProposals = source()): List<Proposal>? = runBlocking { source.proposals(since) }
 
@@ -290,6 +295,27 @@ class GitHubProposalsTest {
         answers[REPOSITORIES] = MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
 
         assertFails(source = source(readTimeoutMillis = 300))
+    }
+
+    @Test
+    fun failsWhenAnAnswerArrivesTooSlowly() {
+        val slowBody = "[${" ".repeat(1_000)}]"
+        listOf(200, 403).forEach { code ->
+            answers[REPOSITORIES] = status(code).setBody(slowBody).throttleBody(100, 100, TimeUnit.MILLISECONDS)
+
+            assertFails("status $code", source(totalTimeoutMillis = 300))
+        }
+    }
+
+    @Test
+    fun stopsAskingWhenTheTotalTimeIsOver() {
+        val names = List(10) { "usuario/borrado-$it" }
+        answerRepositories(*names.toTypedArray())
+        names.forEach { answers[pulls(it)] = status(404).setHeadersDelay(100, TimeUnit.MILLISECONDS) }
+
+        assertFails(source = source(totalTimeoutMillis = 300))
+
+        assertTrue(server.requestCount < 1 + names.size)
     }
 
     @Test

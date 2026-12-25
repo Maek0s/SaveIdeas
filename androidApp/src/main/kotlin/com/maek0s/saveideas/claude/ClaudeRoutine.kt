@@ -17,7 +17,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okio.Buffer
 
 private val CONVERSATION_ADDRESS = Regex("""^https://claude\.ai/\S+$""")
 
@@ -92,7 +91,7 @@ internal class ClaudeRoutine(
 
     /** Null when the answer is not the expected one. */
     private fun conversationIn(answer: InputStream): String? {
-        val text = readLimited(answer) ?: return null
+        val text = answer.readLimited(ANSWER_LIMIT) ?: return null
         val json = try {
             Json.parseToJsonElement(text)
         } catch (error: IllegalArgumentException) {
@@ -103,17 +102,5 @@ internal class ClaudeRoutine(
         }
         val url = (json as? JsonObject)?.get("claude_code_session_url") as? JsonPrimitive
         return url?.takeIf { it.isString }?.content?.takeIf(::isConversation)
-    }
-
-    /** Null when the answer is longer than [ANSWER_LIMIT]. */
-    private fun readLimited(answer: InputStream): String? {
-        val buffer = Buffer()
-        val chunk = ByteArray(8_192)
-        while (buffer.size <= ANSWER_LIMIT) {
-            val count = answer.read(chunk)
-            if (count < 0) return buffer.readUtf8()
-            buffer.write(chunk, 0, count)
-        }
-        return null
     }
 }

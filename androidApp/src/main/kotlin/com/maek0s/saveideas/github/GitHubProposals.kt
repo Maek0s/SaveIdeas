@@ -3,6 +3,7 @@ package com.maek0s.saveideas.github
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.application.ProposalKeyRejected
 import com.maek0s.saveideas.application.ProposalSource
+import com.maek0s.saveideas.claude.readLimited
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -15,7 +16,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okio.Buffer
 
 private val REPOSITORY_NAME = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""")
 private val PROPOSAL_ADDRESS = Regex("""^https://github\.com/\S+$""")
@@ -33,15 +33,18 @@ internal class GitHubProposals(
     private val server: String = "https://api.github.com",
     private val connectTimeoutMillis: Int = 15_000,
     private val readTimeoutMillis: Int = 30_000,
+    /** For the whole question: the other limits start again with every request and every read. */
+    private val totalTimeoutMillis: Long = 120_000,
     private val key: suspend () -> String?,
 ) : ProposalSource {
     override suspend fun proposals(since: Long): List<Proposal>? = withContext(Dispatchers.IO) {
+        val deadline = Deadline(totalTimeoutMillis)
         val key = key() ?: return@withContext null
-        val repositories = list("/user/repos?affiliation=owner&sort=pushed&direction=desc&per_page=100", key)
+        val repositories = list("/user/repos?affiliation=owner&sort=pushed&direction=desc&per_page=100", key, deadline)
             ?: throw IOException("GitHub did not list the repositories")
         expected { recentNames(repositories, since - PUSH_MARGIN) }.flatMap { name ->
             // A missing list means that the repository was deleted or has its proposals turned off.
-            val pulls = list("/repos/$name/pulls?state=all&sort=updated&direction=desc&per_page=100", key).orEmpty()
+            val pulls = list("/repos/$name/pulls?state=all&sort=updated&direction=desc&per_page=100", key, deadline).orEmpty()
             expected { pulls.flatMap(::markedProposals) }
         }
     }
@@ -65,7 +68,8 @@ internal class GitHubProposals(
         .toList()
 
     /** Null when GitHub does not find [path]. */
-    private fun list(path: String, key: String): List<JsonObject>? {
+    private fun list(path: String, key: String, deadline: Deadline): List<JsonObject>? {
+        deadline.check()
         val connection = (URL(server + path).openConnection() as HttpURLConnection).apply {
             connectTimeout = connectTimeoutMillis
             readTimeout = readTimeoutMillis
@@ -80,9 +84,9 @@ internal class GitHubProposals(
             val status = connection.responseCode
             if (status == HttpURLConnection.HTTP_NOT_FOUND) return null
             if (status == HttpURLConnection.HTTP_UNAUTHORIZED) throw ProposalKeyRejected()
-            if (status == HttpURLConnection.HTTP_FORBIDDEN && !connection.reachedLimit()) throw ProposalKeyRejected()
+            if (status == HttpURLConnection.HTTP_FORBIDDEN && !connection.reachedLimit(deadline)) throw ProposalKeyRejected()
             if (status != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered with status $status")
-            val answer = connection.inputStream.use(::readLimited)
+            val answer = connection.inputStream.use { it.read(deadline) }
             return expected { (Json.parseToJsonElement(answer) as JsonArray).map { it as JsonObject } }
         } finally {
             connection.disconnect()
@@ -90,21 +94,13 @@ internal class GitHubProposals(
     }
 
     /** Whether a 403 is a limit of use; otherwise the key lacks a permission. */
-    private fun HttpURLConnection.reachedLimit(): Boolean =
+    private fun HttpURLConnection.reachedLimit(deadline: Deadline): Boolean =
         getHeaderField("X-RateLimit-Remaining") == "0" ||
             getHeaderField("Retry-After") != null ||
-            errorStream?.use(::readLimited).orEmpty().contains("rate limit", ignoreCase = true)
+            errorStream?.use { it.read(deadline) }.orEmpty().contains("rate limit", ignoreCase = true)
 
-    private fun readLimited(answer: InputStream): String {
-        val buffer = Buffer()
-        val chunk = ByteArray(8_192)
-        while (buffer.size <= ANSWER_LIMIT) {
-            val count = answer.read(chunk)
-            if (count < 0) return buffer.readUtf8()
-            buffer.write(chunk, 0, count)
-        }
-        throw IOException("GitHub sent too long an answer")
-    }
+    private fun InputStream.read(deadline: Deadline): String =
+        readLimited(ANSWER_LIMIT, deadline::check) ?: throw IOException("GitHub sent too long an answer")
 
     /** Turns any surprise in the content of an answer into one error that does not quote it. */
     private fun <T> expected(read: () -> T): T = try {
@@ -124,4 +120,13 @@ internal class GitHubProposals(
     }
 
     private fun millis(date: String): Long = Instant.parse(date).toEpochMilliseconds()
+
+    /** Checked by hand between blocking calls, which a coroutine timeout cannot interrupt. */
+    private class Deadline(private val limitMillis: Long) {
+        private val startedAt = System.nanoTime()
+
+        fun check() {
+            if (System.nanoTime() - startedAt >= limitMillis * 1_000_000) throw IOException("GitHub took too long")
+        }
+    }
 }
