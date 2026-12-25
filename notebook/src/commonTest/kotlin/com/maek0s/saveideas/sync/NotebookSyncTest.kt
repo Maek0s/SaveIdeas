@@ -10,6 +10,7 @@ import com.maek0s.saveideas.application.sync.SyncItem
 import com.maek0s.saveideas.application.sync.SyncKey
 import com.maek0s.saveideas.application.sync.SyncKind
 import com.maek0s.saveideas.application.sync.SyncStatus
+import com.maek0s.saveideas.application.sync.SyncUser
 import com.maek0s.saveideas.application.sync.UpdateRequired
 import com.maek0s.saveideas.application.sync.pendingChanges
 import com.maek0s.saveideas.domain.Idea
@@ -32,8 +33,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -816,6 +819,23 @@ class NotebookSyncTest {
     }
 
     @Test
+    fun anAccountChangedJustBeforeTheRequestReceivesNothing() = runTest {
+        val phone = device()
+        phone.write("Secreto de Ana")
+        // The engine shows this status after checking the account and before calling the server.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            phone.sync.status.first { it == SyncStatus.Working }
+            phone.account.user.value = SyncUser("bob", "bob@example.com")
+        }
+
+        phone.syncNow()
+
+        assertEquals("bob", phone.account.user.value?.id)
+        assertTrue(server.items("bob").isEmpty())
+        assertTrue(phone.requests.isEmpty())
+    }
+
+    @Test
     fun expired() = runTest {
         val phone = device()
         phone.sync.setVisible(true)
@@ -843,6 +863,38 @@ class NotebookSyncTest {
         assertFailsWith<IllegalStateException> { phone.sync.signIn() }
         runCurrent()
         assertEquals(SyncStatus.Expired, phone.status)
+    }
+
+    @Test
+    fun finishingASignInOfTheSameAccountEndsTheExpiry() = runTest {
+        val phone = device()
+        phone.connection.before = { throw SessionExpired() }
+        phone.write("Uno")
+        phone.syncNow()
+        assertEquals(SyncStatus.Expired, phone.status)
+        phone.connection.before = {}
+
+        phone.account.pending = "ana"
+        phone.sync.finishSignIn("code")
+        runCurrent()
+
+        assertEquals(SyncStatus.Ready(currentTime), phone.status)
+        assertEquals(1, server.live().size)
+    }
+
+    @Test
+    fun aCodeNobodyAskedForDoesNotDisturbTheSession() = runTest {
+        val phone = device()
+        phone.syncNow()
+        val before = phone.requests.size
+        val status = phone.status
+        advanceTimeBy(1_000)
+
+        phone.sync.finishSignIn("code")
+        runCurrent()
+
+        assertEquals(before, phone.requests.size)
+        assertEquals(status, phone.status)
     }
 
     @Test

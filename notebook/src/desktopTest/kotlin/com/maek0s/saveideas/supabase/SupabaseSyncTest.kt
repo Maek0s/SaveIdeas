@@ -86,7 +86,7 @@ class SupabaseSyncTest {
         val session = signedIn()
         server.enqueue(batch())
 
-        sync(session).exchange(listOf(project, idea, deleted), 7)
+        sync(session).exchange(PERSON.id, listOf(project, idea, deleted), 7)
 
         val request = server.takeRequest()
         assertEquals("POST /rest/v1/rpc/sync_items HTTP/1.1", request.requestLine)
@@ -113,7 +113,7 @@ class SupabaseSyncTest {
             ),
         )
 
-        val answer = sync(session).exchange(listOf(project, idea, deleted), 7)
+        val answer = sync(session).exchange(PERSON.id, listOf(project, idea, deleted), 7)
 
         assertEquals(SyncBatch(listOf(deleted, idea, project.copy(version = 8)), 9), answer)
     }
@@ -125,7 +125,7 @@ class SupabaseSyncTest {
         server.enqueue(sessionAnswer("2"))
         server.enqueue(batch())
 
-        assertEquals(SyncBatch(emptyList(), 9), sync(session).exchange(listOf(idea), 7))
+        assertEquals(SyncBatch(emptyList(), 9), sync(session).exchange(PERSON.id, listOf(idea), 7))
 
         val first = server.takeRequest()
         assertEquals("/auth/v1/token?grant_type=refresh_token", server.takeRequest().path)
@@ -136,12 +136,12 @@ class SupabaseSyncTest {
         server.enqueue(status(401))
         server.enqueue(sessionAnswer("3"))
         server.enqueue(status(401))
-        assertFailsWith<SessionExpired> { sync(session).exchange(listOf(idea), 7) }
+        assertFailsWith<SessionExpired> { sync(session).exchange(PERSON.id, listOf(idea), 7) }
         assertEquals(7, server.requestCount)
 
         server.enqueue(status(401))
         server.enqueue(status(400))
-        assertFailsWith<SessionExpired> { sync(session).exchange(listOf(idea), 7) }
+        assertFailsWith<SessionExpired> { sync(session).exchange(PERSON.id, listOf(idea), 7) }
         assertEquals(9, server.requestCount)
         assertEquals(PERSON, session.user.value)
     }
@@ -157,7 +157,7 @@ class SupabaseSyncTest {
             batch(item(kind = "\"tag\"")),
         ).forEach {
             server.enqueue(it)
-            assertFailsWith<UpdateRequired> { sync.exchange(emptyList(), 0) }
+            assertFailsWith<UpdateRequired> { sync.exchange(PERSON.id, emptyList(), 0) }
         }
     }
 
@@ -202,7 +202,7 @@ class SupabaseSyncTest {
         ).map { """{"items":[$it],"cursor":9}""" }
         answers.forEach { answer ->
             server.enqueue(MockResponse().setBody(answer))
-            assertFailsWith<IOException>(answer.take(120)) { sync.exchange(listOf(project), 3) }
+            assertFailsWith<IOException>(answer.take(120)) { sync.exchange(PERSON.id, listOf(project), 3) }
         }
     }
 
@@ -212,7 +212,7 @@ class SupabaseSyncTest {
         listOf(204, 400, 403, 404, 429, 500, 503).forEach { code ->
             val before = server.requestCount
             server.enqueue(if (code == 204) MockResponse().setResponseCode(204) else batch().setResponseCode(code))
-            assertFailsWith<IOException>("status $code") { sync.exchange(listOf(idea), 0) }
+            assertFailsWith<IOException>("status $code") { sync.exchange(PERSON.id, listOf(idea), 0) }
             assertEquals(before + 1, server.requestCount)
         }
     }
@@ -223,10 +223,10 @@ class SupabaseSyncTest {
         fun answerOf(size: Int) = """{"items":[],"cursor":9}""".let { it + " ".repeat(size - it.length) }
         val limit = 32 * 1_048_576
         server.enqueue(MockResponse().setBody(Buffer().writeUtf8(answerOf(limit))))
-        assertEquals(9, sync.exchange(emptyList(), 0).cursor)
+        assertEquals(9, sync.exchange(PERSON.id, emptyList(), 0).cursor)
 
         server.enqueue(MockResponse().setBody(Buffer().writeUtf8(answerOf(limit + 1))))
-        assertFailsWith<IOException> { sync.exchange(emptyList(), 0) }
+        assertFailsWith<IOException> { sync.exchange(PERSON.id, emptyList(), 0) }
     }
 
     @Test
@@ -235,7 +235,7 @@ class SupabaseSyncTest {
         listOf(301, 302, 303, 307, 308).forEach { code ->
             val before = server.requestCount
             server.enqueue(MockResponse().setResponseCode(code).addHeader("Location", server.url("/other")))
-            assertFailsWith<IOException>("status $code") { sync.exchange(listOf(idea), 0) }
+            assertFailsWith<IOException>("status $code") { sync.exchange(PERSON.id, listOf(idea), 0) }
             assertEquals(before + 1, server.requestCount)
         }
     }
@@ -246,7 +246,7 @@ class SupabaseSyncTest {
         listOf(SocketPolicy.DISCONNECT_AFTER_REQUEST, SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY).forEach { policy ->
             val before = server.requestCount
             server.enqueue(batch(item()).setSocketPolicy(policy))
-            assertFailsWith<IOException>("$policy") { sync.exchange(listOf(idea), 0) }
+            assertFailsWith<IOException>("$policy") { sync.exchange(PERSON.id, listOf(idea), 0) }
             assertEquals(before + 1, server.requestCount)
         }
     }
@@ -254,12 +254,21 @@ class SupabaseSyncTest {
     // Accounts
 
     @Test
+    fun nothingIsSentWithAnotherAccount() = runBlocking {
+        val session = signedIn()
+
+        assertFailsWith<IOException> { sync(session).exchange(OTHER_PERSON.id, listOf(idea), 0) }
+
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun accountChangedDuringTheRequest() = runBlocking {
         val session = signedIn()
         server.enqueue(batch().setHeadersDelay(400, TimeUnit.MILLISECONDS))
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(sessionAnswer("other", OTHER_PERSON))
-        val exchange = async(Dispatchers.Default) { runCatching { sync(session).exchange(listOf(idea), 0) } }
+        val exchange = async(Dispatchers.Default) { runCatching { sync(session).exchange(PERSON.id, listOf(idea), 0) } }
         takeRequest()
 
         session.changeAccount()
@@ -274,7 +283,7 @@ class SupabaseSyncTest {
         server.enqueue(status(401).setHeadersDelay(400, TimeUnit.MILLISECONDS))
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(sessionAnswer("other", OTHER_PERSON))
-        val exchange = async(Dispatchers.Default) { runCatching { sync(session).exchange(listOf(idea), 0) } }
+        val exchange = async(Dispatchers.Default) { runCatching { sync(session).exchange(PERSON.id, listOf(idea), 0) } }
         takeRequest()
         session.changeAccount()
         assertTrue(exchange.await().exceptionOrNull() is IOException)
@@ -285,7 +294,7 @@ class SupabaseSyncTest {
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(sessionAnswer("1"))
         repeat(2) { takeRequest() }
-        val renewing = async(Dispatchers.Default) { runCatching { sync(session).exchange(listOf(idea), 0) } }
+        val renewing = async(Dispatchers.Default) { runCatching { sync(session).exchange(OTHER_PERSON.id, listOf(idea), 0) } }
         takeRequest()
         session.signOut()
         session.signIn()
@@ -309,7 +318,7 @@ class SupabaseSyncTest {
         ).forEach { answer ->
             server.enqueue(answer)
             val startedAt = System.nanoTime()
-            assertFailsWith<IOException> { sync(session, timeoutMillis = 200).exchange(emptyList(), 0) }
+            assertFailsWith<IOException> { sync(session, timeoutMillis = 200).exchange(PERSON.id, emptyList(), 0) }
             assertTrue(System.nanoTime() - startedAt < 2_000_000_000)
         }
     }
@@ -319,7 +328,7 @@ class SupabaseSyncTest {
         val session = signedIn()
         ServerSocket(0, 1, InetAddress.getByName("localhost")).use { stuck ->
             val http = SupabaseHttp(SupabaseConfiguration("http://localhost:${stuck.localPort}", "clave-de-prueba"))
-            val exchange = launch(Dispatchers.Default) { SupabaseSync(http, session).exchange(emptyList(), 0) }
+            val exchange = launch(Dispatchers.Default) { SupabaseSync(http, session).exchange(PERSON.id, emptyList(), 0) }
             withContext(Dispatchers.IO) { stuck.accept() }.use { connection ->
                 connection.soTimeout = 5_000
                 val input = connection.getInputStream()
@@ -343,7 +352,7 @@ class SupabaseSyncTest {
     fun cancellingDoesNotWaitForTheRestOfTheAnswer() = runBlocking {
         val session = signedIn()
         server.enqueue(batch().setBody(DRIPPING).throttleBody(64, 1, TimeUnit.SECONDS))
-        val exchange = launch(Dispatchers.Default) { sync(session).exchange(emptyList(), 0) }
+        val exchange = launch(Dispatchers.Default) { sync(session).exchange(PERSON.id, emptyList(), 0) }
         takeRequest()
         delay(100)
 

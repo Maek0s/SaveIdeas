@@ -73,13 +73,14 @@ internal class MemoryConnection(
     var mostRunning = 0
         private set
 
-    override suspend fun exchange(changes: List<SyncItem>, after: Long): SyncBatch {
-        val user = account.user.value?.id
+    override suspend fun exchange(account: String, changes: List<SyncItem>, after: Long): SyncBatch {
+        val user = this.account.user.value?.id
+        check(user == account) { "another account" }
         requests += Request(now(), user, changes, after)
         mostRunning = maxOf(mostRunning, ++running)
         try {
             before()
-            val batch = server.exchange(checkNotNull(user), changes, after)
+            val batch = server.exchange(account, changes, after)
             this.after()
             return transform(batch)
         } finally {
@@ -94,6 +95,14 @@ internal class MemoryAccount(initial: String? = "ana") : SyncAccount {
     var signingOut: suspend () -> Unit = {}
     var signingIn: suspend () -> Unit = {}
     override suspend fun signIn() { signingIn(); user.value = userOf(next) }
+
+    /** The account that a pending sign-in would enter; null when none waits for a code. */
+    var pending: String? = null
+    override suspend fun finishSignIn(code: String): Boolean {
+        user.value = userOf(pending ?: return false)
+        pending = null
+        return true
+    }
     override suspend fun signOut() { signingOut(); user.value = null }
 }
 

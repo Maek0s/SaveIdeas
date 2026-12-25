@@ -18,16 +18,19 @@ data class SyncBatch(val items: List<SyncItem>, val cursor: Long)
 
 interface SyncServer {
     /**
-     * Offers [changes], whose version is the one they start from. Throws [SessionExpired], [UpdateRequired] or any
-     * other error when there is no connection. Must use the account that is signed in when it is called, and end on
-     * its own.
+     * Offers [changes] of [account], a [SyncUser.id], whose version is the one they start from. Throws
+     * [SessionExpired], [UpdateRequired] or any other error when there is no connection. Must fail without sending
+     * anything when another account is signed in, never change account halfway, and end on its own.
      */
-    suspend fun exchange(changes: List<SyncItem>, after: Long): SyncBatch
+    suspend fun exchange(account: String, changes: List<SyncItem>, after: Long): SyncBatch
 }
 
 interface SyncAccount {
     val user: StateFlow<SyncUser?>
     suspend fun signIn()
+
+    /** Ends with [code] a sign-in that the system cut off. False, changing nothing, when none waits for a code. */
+    suspend fun finishSignIn(code: String): Boolean
     suspend fun signOut()
 }
 

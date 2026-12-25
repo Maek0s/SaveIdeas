@@ -137,11 +137,12 @@ class SupabaseSession internal constructor(
     }
 
     /**
-     * Ends with [code] a sign-in that began before the system closed the app. Ignores the code when there is none.
-     * While [signIn] runs, the code must come from its browser.
+     * Ends with [code] a sign-in that began before the system closed the app. False, ignoring the code, when
+     * there is none. While [signIn] runs, the code must come from its browser.
      */
-    suspend fun finishSignIn(code: String) {
-        enter(receiveCode() ?: return, code)
+    override suspend fun finishSignIn(code: String): Boolean {
+        enter(receiveCode() ?: return false, code)
+        return true
     }
 
     /** Null when no sign-in waits for a code, or not [expected]. */

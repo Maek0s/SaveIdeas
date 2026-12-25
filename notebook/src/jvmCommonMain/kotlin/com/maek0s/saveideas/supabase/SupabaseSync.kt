@@ -35,8 +35,9 @@ class SupabaseSync internal constructor(
 ) : SyncServer {
     constructor(configuration: SupabaseConfiguration, session: SupabaseSession) : this(SupabaseHttp(configuration), session)
 
-    override suspend fun exchange(changes: List<SyncItem>, after: Long): SyncBatch {
+    override suspend fun exchange(account: String, changes: List<SyncItem>, after: Long): SyncBatch {
         val signedIn = session.pinned()
+        if (signedIn.user.id != account) throw IOException("Another account is signed in")
         return withContext(Dispatchers.IO) {
             val answer = ask(signedIn, requestFor(changes, after))
             val sent = changes.mapTo(mutableSetOf(), SyncItem::key)

@@ -84,8 +84,16 @@ class NotebookSync(
 
     suspend fun signIn() {
         account.signIn()
-        lock.withLock { begin(account.user.value, syncNow = true) }
+        beginAgain()
     }
+
+    /** Ends with [code] a sign-in that the system cut off, if there is one. */
+    suspend fun finishSignIn(code: String) {
+        if (account.finishSignIn(code)) beginAgain()
+    }
+
+    /** Also with the same user, whose earlier session may have expired. */
+    private suspend fun beginAgain() = lock.withLock { begin(account.user.value, syncNow = true) }
 
     // Not cancelled with its screen: the account could be left half closed.
     suspend fun signOut() = withContext(NonCancellable) {
@@ -267,7 +275,7 @@ class NotebookSync(
         val sending = state.sending(request)
         if (sending != state) store.save(sending)
         if (!ifCurrent(session) { currentStatus.value = SyncStatus.Working }) return false
-        val batch = server.exchange(request, state.cursor)
+        val batch = server.exchange(session.user.id, request, state.cursor)
         return ifCurrent(session) {
             val before = sending.withoutLost(request, batch)
             val after = before.received(batch)

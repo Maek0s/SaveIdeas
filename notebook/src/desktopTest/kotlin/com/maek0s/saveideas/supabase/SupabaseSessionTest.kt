@@ -183,7 +183,7 @@ class SupabaseSessionTest {
 
         server.enqueue(sessionAnswer("1"))
         val restarted = session()
-        restarted.finishSignIn("code-secret")
+        assertTrue(restarted.finishSignIn("code-secret"))
 
         assertEquals(PERSON, restarted.user.value)
         val body = server.takeRequest().json()
@@ -193,7 +193,7 @@ class SupabaseSessionTest {
             challengeOf(body.getValue("code_verifier").jsonPrimitive.content),
         )
         // The same code again has no sign-in to finish.
-        restarted.finishSignIn("code-secret")
+        assertFalse(restarted.finishSignIn("code-secret"))
         assertEquals(1, server.requestCount)
     }
 
@@ -204,7 +204,7 @@ class SupabaseSessionTest {
         assertNull(new.user.value)
 
         val signedIn = signedIn()
-        signedIn.finishSignIn("code-secret")
+        assertFalse(signedIn.finishSignIn("code-secret"))
 
         assertEquals("access-1", signedIn.accessToken())
         assertEquals(1, server.requestCount)
@@ -470,7 +470,7 @@ class SupabaseSessionTest {
         vault.text = checkNotNull(vault.text).replace("access-1", "access-secret\\n1")
         now -= HOUR
         val damaged = session().also { it.load() }
-        collect { SupabaseSync(server.http(), damaged).exchange(emptyList(), 0) }
+        collect { SupabaseSync(server.http(), damaged).exchange(PERSON.id, emptyList(), 0) }
         server.shutdown()
         now += HOUR
         collect { session.accessToken() }
