@@ -12,17 +12,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 
 private const val CURRENT_SCHEMA = 5
+internal const val NOTEBOOK_FILE = "notebook.json"
+
+private val json = Json { encodeDefaults = true }
 
 class JsonIdeaRepository(
     private val directory: Path,
     private val fileSystem: FileSystem = FileSystem.SYSTEM,
 ) : IdeaRepository {
-    private val file = directory / "notebook.json"
-    private val temporary = directory / "notebook.tmp"
-    private val json = Json { encodeDefaults = true }
+    private val file = directory / NOTEBOOK_FILE
 
     override suspend fun load(): NotebookContents = withContext(Dispatchers.IO) {
         if (!fileSystem.exists(file)) return@withContext NotebookContents()
@@ -32,22 +34,41 @@ class JsonIdeaRepository(
     }
 
     override suspend fun replace(contents: NotebookContents) = withContext(Dispatchers.IO) {
-        fileSystem.createDirectories(directory)
-        try {
-            val notebook = StoredNotebook(CURRENT_SCHEMA, contents.ideas, contents.categories, contents.projects, contents.settings)
-            fileSystem.write(temporary) { writeUtf8(json.encodeToString(notebook)) }
-            fileSystem.atomicMove(temporary, file)
-        } finally {
-            fileSystem.delete(temporary)
-        }
+        if (!fileSystem.exists(file)) forgetSyncState()
+        fileSystem.replaceText(file, encodeNotebook(contents))
     }
 
-    @Serializable
-    private data class StoredNotebook(
-        val schema: Int,
-        val ideas: List<Idea>,
-        val categories: List<IdeaCategory> = emptyList(),
-        val projects: List<IdeaProject> = emptyList(),
-        val settings: NotebookSettings = NotebookSettings(),
-    )
+    /** The state of a lost notebook would make everything missing in the new one look deleted by the user. */
+    private fun forgetSyncState() {
+        try {
+            fileSystem.delete(directory / SYNC_STATE_FILE)
+        } catch (_: IOException) {
+            // Synchronization never prevents saving.
+        }
+    }
 }
+
+internal fun encodeNotebook(contents: NotebookContents): String =
+    json.encodeToString(StoredNotebook(CURRENT_SCHEMA, contents.ideas, contents.categories, contents.projects, contents.settings))
+
+/** Writes [text] in [file] through a temporary one, so that an interruption never leaves it half written. */
+internal fun FileSystem.replaceText(file: Path, text: String) {
+    val directory = checkNotNull(file.parent)
+    val temporary = directory / "${file.name.removeSuffix(".json")}.tmp"
+    createDirectories(directory)
+    try {
+        write(temporary) { writeUtf8(text) }
+        atomicMove(temporary, file)
+    } finally {
+        delete(temporary)
+    }
+}
+
+@Serializable
+private data class StoredNotebook(
+    val schema: Int,
+    val ideas: List<Idea>,
+    val categories: List<IdeaCategory> = emptyList(),
+    val projects: List<IdeaProject> = emptyList(),
+    val settings: NotebookSettings = NotebookSettings(),
+)

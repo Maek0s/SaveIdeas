@@ -15,6 +15,7 @@ import com.maek0s.saveideas.application.deliverReminders
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import com.maek0s.saveideas.domain.asDraft
 import com.maek0s.saveideas.domain.filterIdeas
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
@@ -25,6 +26,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import okio.Path.Companion.toPath
@@ -553,13 +555,30 @@ class NotebookTest {
         val notebook = IdeaNotebook(repository)
         assertEquals(stored, notebook.applySync { it.copy(ideas = it.ideas.toList()) })
         assertEquals(0, writes)
-        assertNull(notebook.contents.value)
+        assertEquals(stored, notebook.contents.value)
 
         val changed = notebook.applySync { contents -> contents.copy(ideas = contents.ideas.map { it.copy(favorite = true) }) }
         assertEquals(1, writes)
         assertTrue(changed.ideas.single().favorite)
         assertEquals(changed, notebook.contents.value)
         assertEquals(changed, notebook.load())
+    }
+
+    @Test
+    fun synchronizingShowsAWriteThatWasCancelledOnceItWasDone() = runTest {
+        val memory = MemoryRepository()
+        val repository = object : IdeaRepository by memory {
+            override suspend fun replace(contents: NotebookContents) { memory.replace(contents); delay(1_000) }
+        }
+        val notebook = IdeaNotebook(repository) { 10L }
+        notebook.load()
+        val saving = launch { notebook.save(IdeaDraft("Luz", ""), null) }
+        runCurrent()
+        saving.cancelAndJoin()
+        assertEquals(NotebookContents(), notebook.contents.value)
+
+        notebook.applySync { it }
+        assertEquals(listOf("Luz"), notebook.contents.value?.ideas?.map(Idea::title))
     }
 
     @Test

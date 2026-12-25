@@ -212,7 +212,8 @@ class IdeaNotebook(
     private suspend fun updateIfChanged(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
         val stored = repository.load()
         val changed = change(stored)
-        if (changed == stored) stored else changed.also { store(it) }
+        // Shown even if nothing changes: an earlier write may have been cancelled once it was already on the disk.
+        if (changed == stored) stored.also { savedContents.value = it } else changed.also { store(it) }
     }
 
     private suspend fun store(contents: NotebookContents) {
