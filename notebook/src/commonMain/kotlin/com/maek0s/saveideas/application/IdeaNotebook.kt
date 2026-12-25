@@ -95,6 +95,21 @@ class IdeaNotebook(
         )
     }
 
+    /**
+     * Completes the sent ideas whose changes were accepted, as [complete] does, and keeps where the proposal is.
+     * Nothing is written when no idea changes.
+     */
+    suspend fun completeAccepted(proposals: List<Proposal>): NotebookContents = lock.withLock {
+        val stored = repository.load()
+        val proposalsByIdea = proposals.groupBy(Proposal::ideaId)
+        val now = timestamp()
+        val ideas = stored.ideas.map { idea ->
+            val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty())
+            if (accepted == null) idea else idea.copy(completion = IdeaCompletion(now, accepted.url), remindAt = null)
+        }
+        if (ideas == stored.ideas) stored else stored.copy(ideas = ideas).also { store(it) }
+    }
+
     /** Takes a completed idea back, without counting it as an edit; other ideas are left as they are. */
     suspend fun reopen(id: String): NotebookContents = update { contents ->
         val now = timestamp()
@@ -183,9 +198,11 @@ class IdeaNotebook(
     }
 
     private suspend fun update(change: (NotebookContents) -> NotebookContents): NotebookContents = lock.withLock {
-        change(repository.load()).also {
-            repository.replace(it)
-            savedContents.value = it
-        }
+        change(repository.load()).also { store(it) }
+    }
+
+    private suspend fun store(contents: NotebookContents) {
+        repository.replace(contents)
+        savedContents.value = contents
     }
 }

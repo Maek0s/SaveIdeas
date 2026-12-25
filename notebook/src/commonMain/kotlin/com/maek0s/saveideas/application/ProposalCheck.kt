@@ -1,0 +1,144 @@
+package com.maek0s.saveideas.application
+
+import com.maek0s.saveideas.domain.Idea
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+private const val CHECK_INTERVAL = 300_000L
+
+/** A change proposal that carries the mark of an idea. */
+data class Proposal(val ideaId: String, val url: String, val open: Boolean, val mergedAt: Long?)
+
+/** Boundary for reading the change proposals of the user's projects. */
+fun interface ProposalSource {
+    /** Null when there is no key. Throws [ProposalKeyRejected] or any other error; never a partial result. */
+    suspend fun proposals(since: Long): List<Proposal>?
+}
+
+/** Thrown by a [ProposalSource] when its key is not valid. */
+class ProposalKeyRejected : Exception()
+
+/** The stored key that a [ProposalSource] uses. */
+interface ProposalSettings {
+    val saved: StateFlow<Boolean>
+
+    /** Throws [InvalidConnection]. */
+    suspend fun save(key: String)
+
+    suspend fun clear()
+}
+
+/** Only a proposal accepted after this moment completes the idea; null when no proposal can complete it. */
+internal fun Idea.awaitingProposalSince(): Long? {
+    if (completion != null || submission == null && unconfirmedSendAt == null) return null
+    return listOfNotNull(submission?.sentAt, unconfirmedSendAt, reopenedAt).max()
+}
+
+/** The latest of the idea's [own] proposals that completes it; null while one is open or none was accepted in time. */
+internal fun Idea.completingProposal(own: List<Proposal>): Proposal? {
+    val since = awaitingProposalSince() ?: return null
+    if (own.any(Proposal::open)) return null
+    return own.filter { it.mergedAt != null && it.mergedAt > since }.maxByOrNull { it.mergedAt ?: since }
+}
+
+/** Completes the sent ideas whose changes were accepted; [scope] must outlive the screen that asks for it. */
+class ProposalCheck(
+    private val notebook: IdeaNotebook,
+    private val source: ProposalSource,
+    private val settings: ProposalSettings,
+    private val scope: CoroutineScope,
+    private val timestamp: () -> Long,
+) {
+    /** Identifies the question whose result counts; replacing it discards the one that is running. */
+    private val current = MutableStateFlow<Any?>(null)
+
+    /** Held while the key changes or a result is used, so a result never outlives the key it came from. */
+    private val lock = Mutex()
+    private val rejected = MutableStateFlow(false)
+
+    @Volatile
+    private var lastAskedAt: Long? = null
+
+    val keySaved: StateFlow<Boolean> = settings.saved
+    val keyRejected: StateFlow<Boolean> = rejected.asStateFlow()
+
+    /** Asks in the background, unless it is already asking or did so less than five minutes ago. */
+    fun check() {
+        val question = Any()
+        if (current.compareAndSet(null, question)) start(question, ignoreInterval = false)
+    }
+
+    /** Throws [InvalidConnection]; once the key is saved, asks with it without waiting for the interval. */
+    suspend fun saveKey(key: String) {
+        val question = Any()
+        // Not cancelled with its screen: the key could be stored while the result of the earlier one still counted.
+        withContext(NonCancellable) {
+            replaceKey(question) { settings.save(key) }
+            start(question, ignoreInterval = true)
+        }
+    }
+
+    suspend fun clearKey() = withContext(NonCancellable) { replaceKey(null) { settings.clear() } }
+
+    /** Discards the running question, whose key is no longer the saved one, in favour of [next]. */
+    private suspend fun replaceKey(next: Any?, change: suspend () -> Unit) = lock.withLock {
+        change()
+        current.value = next
+        rejected.value = false
+    }
+
+    private fun start(question: Any, ignoreInterval: Boolean) {
+        scope.launch {
+            try {
+                ask(question, ignoreInterval)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Offline, a limit or a notebook that cannot be saved: the ideas stay pending for the next check.
+            } finally {
+                current.compareAndSet(question, null)
+            }
+        }
+    }
+
+    private suspend fun ask(question: Any, ignoreInterval: Boolean) {
+        val contents = notebook.contents.filterNotNull().first()
+        if (current.value !== question) return
+        val now = timestamp()
+        val previouslyAskedAt = lastAskedAt
+        // A clock that was set back must not stop the checks until it catches up.
+        val recent = previouslyAskedAt != null && now - previouslyAskedAt in 0 until CHECK_INTERVAL
+        if (recent && !ignoreInterval) return
+        val since = contents.ideas.mapNotNull(Idea::awaitingProposalSince).minOrNull() ?: return
+        lastAskedAt = now
+        val proposals = try {
+            source.proposals(since)
+        } catch (_: ProposalKeyRejected) {
+            ifCurrent(question) { rejected.value = true }
+            return
+        }
+        ifCurrent(question) {
+            if (proposals == null) {
+                lastAskedAt = previouslyAskedAt
+            } else {
+                rejected.value = false
+                notebook.completeAccepted(proposals)
+            }
+        }
+    }
+
+    private suspend fun ifCurrent(question: Any, use: suspend () -> Unit) = lock.withLock {
+        if (current.value === question) use()
+    }
+}

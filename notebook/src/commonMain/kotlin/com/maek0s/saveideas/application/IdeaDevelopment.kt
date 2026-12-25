@@ -25,6 +25,8 @@ class IdeaDevelopment(
     private val connector: IdeaConnector,
     val settings: ConnectorSettings,
     private val scope: CoroutineScope,
+    /** Null where accepted changes are not looked up. */
+    val proposals: ProposalCheck? = null,
 ) {
     private val state = MutableStateFlow<Map<String, Delivery>>(emptyMap())
 
