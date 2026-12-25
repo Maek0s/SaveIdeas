@@ -38,6 +38,12 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
     suspend fun delete(id: String): Boolean =
         run("No se pudo eliminar la idea. Vuelve a intentarlo.") { notebook.delete(id) } != null
 
+    suspend fun complete(id: String): Boolean =
+        run("No se pudo completar la idea. Vuelve a intentarlo.") { notebook.complete(id) } != null
+
+    suspend fun reopen(id: String): Boolean =
+        run("No se pudo recuperar la idea. Vuelve a intentarlo.") { notebook.reopen(id) } != null
+
     suspend fun createCategory(name: String): IdeaCategory? =
         run("No se pudo crear la categoría. Vuelve a intentarlo.") { notebook.createCategory(name) }
 

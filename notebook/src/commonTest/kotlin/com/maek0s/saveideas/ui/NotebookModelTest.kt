@@ -3,15 +3,21 @@ package com.maek0s.saveideas.ui
 import com.maek0s.saveideas.MemoryRepository
 import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.application.IdeaRepository
 import com.maek0s.saveideas.application.InvalidConnection
 import com.maek0s.saveideas.application.SendFailure
+import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.NotebookContents
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 class NotebookModelTest {
@@ -32,6 +38,53 @@ class NotebookModelTest {
 
         assertNull(model.save(IdeaDraft("  ", ""), null))
         assertNotNull(model.state.value.error)
+    }
+
+    @Test
+    fun completesAndReopensAnIdea() = runTest {
+        val repository = UnreliableRepository()
+        val notebook = IdeaNotebook(repository) { 5_000 }
+        val id = notebook.save(IdeaDraft("Idea", ""), null).single().id
+        val model = NotebookModel(notebook)
+        fun stored() = notebook.contents.value?.ideas?.single()
+
+        val pending = assertNotNull(stored())
+        repository.failing = true
+        assertFalse(model.complete(id))
+        assertEquals("No se pudo completar la idea. Vuelve a intentarlo.", model.state.value.error)
+        assertEquals(pending, stored())
+
+        repository.failing = false
+        assertTrue(model.complete(id))
+        assertNull(model.state.value.error)
+        val completed = assertNotNull(stored())
+        assertEquals(IdeaCompletion(5_000), completed.completion)
+
+        repository.failing = true
+        assertFalse(model.reopen(id))
+        assertEquals("No se pudo recuperar la idea. Vuelve a intentarlo.", model.state.value.error)
+        assertEquals(completed, stored())
+
+        repository.failing = false
+        assertTrue(model.reopen(id))
+        assertNull(model.state.value.error)
+        assertNull(stored()?.completion)
+    }
+
+    @Test
+    fun showsWhenAnIdeaWasCompleted() {
+        val edited = 1_000_000_000_000
+        val completedAt = 1_700_000_000_000
+        val pending = Idea("id", "Idea", "", favorite = false, createdAt = edited, updatedAt = edited)
+        val byHand = IdeaCompletion(completedAt)
+        val byProposal = IdeaCompletion(completedAt, "https://github.com/usuario/proyecto/pull/1")
+        val completedOn = "Completada el ${shortDate(completedAt)}"
+
+        assertEquals(shortDate(edited), ideaDate(pending))
+        assertEquals(completedOn, ideaDate(pending.copy(completion = byHand)))
+        assertEquals(completedOn, ideaDate(pending.copy(completion = byProposal)))
+        assertEquals(completedOn, completionText(byHand))
+        assertEquals("$completedOn · Cambios aceptados en GitHub", completionText(byProposal))
     }
 
     @Test
@@ -72,5 +125,14 @@ class NotebookModelTest {
         assertEquals("Revisa la dirección.", connectionIssue("No se pudo.") { throw InvalidConnection("Revisa la dirección.") })
         assertEquals("No se pudo.", connectionIssue("No se pudo.") { throw IllegalStateException("detalle interno") })
         assertFailsWith<CancellationException> { connectionIssue("No se pudo.") { throw CancellationException() } }
+    }
+}
+
+private class UnreliableRepository(private val stored: IdeaRepository = MemoryRepository()) : IdeaRepository by stored {
+    var failing = false
+
+    override suspend fun replace(contents: NotebookContents) {
+        check(!failing)
+        stored.replace(contents)
     }
 }

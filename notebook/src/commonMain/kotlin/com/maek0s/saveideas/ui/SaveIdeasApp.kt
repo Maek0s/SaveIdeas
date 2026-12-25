@@ -61,6 +61,8 @@ fun SaveIdeasApp(
     val contents by notebook.contents.collectAsState()
     val scope = rememberCoroutineScope()
     val listPosition = rememberLazyListState()
+    val completedPosition = rememberLazyListState()
+    var completed by rememberSaveable { mutableStateOf(false) }
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,9 +85,13 @@ fun SaveIdeasApp(
         if (it is ProjectFilter.Only && it.projectId !in projectIndex) ProjectFilter.All else it
     }
     val activeProjectId = (activeProject as? ProjectFilter.Only)?.projectId
-    val filtered = remember(ideas, query, favorites, activeCategoryId, activeProject) {
+    val pendingIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject)
     }
+    val completedIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
+        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, completed = true)
+    }
+    val filtered = if (completed) completedIdeas else pendingIdeas
     val activeCategory = categoryIndex[activeCategoryId]
     fun editedId() = if (editorId == NEW_IDEA) createdId else editorId
     fun closeEditor() {
@@ -93,10 +99,14 @@ fun SaveIdeasApp(
         createdId = null
     }
     val selected = ideas.find { it.id == editedId() }
-    val heading = when (activeProject) {
-        ProjectFilter.All -> if (favorites) "Favoritas" else "Ideas"
+    val projectHeading = when (activeProject) {
+        ProjectFilter.All -> null
         ProjectFilter.Unassigned -> "Sin proyecto"
         is ProjectFilter.Only -> projectIndex[activeProject.projectId].orEmpty()
+    }
+    val heading = when {
+        completed -> listOfNotNull("Completadas", projectHeading).joinToString(" · ")
+        else -> projectHeading ?: if (favorites) "Favoritas" else "Ideas"
     }
 
     LaunchedEffect(model) { model.load() }
@@ -129,6 +139,10 @@ fun SaveIdeasApp(
                     },
                     onDelete = selected?.let { idea ->
                         { scope.launch { if (model.delete(idea.id)) closeEditor() }; Unit }
+                    },
+                    // Follows the idea on screen, so the button does what it says even if the idea has just changed.
+                    onComplete = selected?.let { shown ->
+                        { saved -> if (shown.completion == null) model.complete(saved.id) else model.reopen(saved.id) }
                     },
                     initialCategoryIds = selected?.categoryIds ?: listOfNotNull(activeCategoryId),
                     initialProjectId = if (selected != null) selected.projectId else activeProjectId,
@@ -176,15 +190,17 @@ fun SaveIdeasApp(
             else -> NotebookScreen(title = "SaveIdeas", showLogo = true, action = {
                 NotebookButton("Nueva idea", {
                     model.clearError()
+                    completed = false
                     if (openNewIdea == null) editorId = NEW_IDEA else openNewIdea(activeCategoryId, activeProjectId)
                 }, enabled = contents != null && !state.busy, icon = Glyph.Plus)
             }) {
+                handleBack(completed) { completed = false }
                 Box(
                     Modifier.fillMaxWidth().weight(1f).imePadding(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     LazyColumn(
-                        state = listPosition,
+                        state = if (completed) completedPosition else listPosition,
                         modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
                     ) {
@@ -208,22 +224,29 @@ fun SaveIdeasApp(
                                     showCategories = true
                                 }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet)
                             }
-                            Row(
+                            // Wraps, so a long heading or large text does not lose its end to the Proyectos button.
+                            FlowRow(
                                 Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
-                                NotebookText(
-                                    heading,
-                                    Modifier.weight(1f, fill = false).semantics { heading() }, role = TextRole.Section, maxLines = 1,
-                                )
-                                if (contents != null) {
-                                    NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    NotebookText(
+                                        heading,
+                                        Modifier.weight(1f, fill = false).semantics { heading() }, role = TextRole.Section, maxLines = 2,
+                                    )
+                                    if (contents != null) {
+                                        NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
+                                    }
+                                    if (completed) {
+                                        IconAction(Glyph.Close, "Ver las ideas pendientes", { completed = false })
+                                    } else if (activeProject != ProjectFilter.All) {
+                                        IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
+                                    }
                                 }
-                                if (activeProject != ProjectFilter.All) {
-                                    IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
-                                }
-                                Spacer(Modifier.weight(1f))
                                 NotebookButton("Proyectos", {
                                     model.clearError()
                                     showProjects = true
@@ -257,7 +280,14 @@ fun SaveIdeasApp(
                             }
                         } else if (contents != null && filtered.isEmpty()) {
                             item(key = "empty") {
-                                EmptyNotebook(query.isNotBlank(), favorites, activeCategory != null, activeProject != ProjectFilter.All)
+                                EmptyNotebook(
+                                    searching = query.isNotBlank(),
+                                    favorites = favorites,
+                                    categoryFiltered = activeCategory != null,
+                                    projectFiltered = activeProject != ProjectFilter.All,
+                                    completedView = completed,
+                                    anyCompleted = completedIdeas.isNotEmpty(),
+                                )
                             }
                         }
                         items(filtered, key = Idea::id) { idea ->
@@ -267,6 +297,13 @@ fun SaveIdeasApp(
                                 onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
                                 project = if (activeProject == ProjectFilter.All) idea.projectId?.let(projectIndex::get) else null,
                             )
+                        }
+                        if (!completed && completedIdeas.isNotEmpty()) {
+                            item(key = "completed") {
+                                // Every idea already draws a divider below itself.
+                                if (pendingIdeas.isEmpty()) NotebookDivider()
+                                CompletedRow(completedIdeas.size, !state.busy) { model.clearError(); completed = true }
+                            }
                         }
                     }
                 }

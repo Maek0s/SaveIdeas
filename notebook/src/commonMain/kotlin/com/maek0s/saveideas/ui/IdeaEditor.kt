@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
@@ -33,6 +34,12 @@ private enum class Confirmation { Discard, Delete, Resend }
 
 private enum class Managing { Categories, Projects, NewProject, Connection }
 
+/**
+ * Editor of one idea.
+ *
+ * [onComplete] receives the idea just stored and completes it or, if [idea] was already completed, takes it back;
+ * the editor closes when it returns true. Null hides the action.
+ */
 @Composable
 internal fun IdeaEditor(
     idea: Idea?,
@@ -43,6 +50,7 @@ internal fun IdeaEditor(
     onClose: () -> Unit,
     onSave: suspend (IdeaDraft) -> Idea?,
     onDelete: (() -> Unit)?,
+    onComplete: (suspend (Idea) -> Boolean)? = null,
     focusTitleOnOpen: Boolean = false,
     initialCategoryIds: List<String> = idea?.categoryIds.orEmpty(),
     initialProjectId: String? = idea?.projectId,
@@ -72,6 +80,9 @@ internal fun IdeaEditor(
     val selectedIds = categoryIds.filter(availableIds::contains)
     val projectIds = remember(projects) { projects.mapTo(mutableSetOf(), IdeaProject::id) }
     val selectedProjectId = projectId?.takeIf(projectIds::contains)
+    val completion = idea?.completion
+    val sending = idea != null && development != null &&
+        development.deliveries.collectAsState().value[idea.id] == Delivery.Sending
 
     when (managing) {
         Managing.Categories -> {
@@ -119,6 +130,19 @@ internal fun IdeaEditor(
     val save: () -> Unit = {
         if (requireTitle()) scope.launch { if (onSave(draft()) != null) onClose() }
     }
+    /** Stores the draft and shows it as stored, so closing has nothing to discard. */
+    suspend fun saveInPlace(): Idea? = onSave(draft())?.also { saved ->
+        title = saved.title
+        details = saved.details
+        remindAt = saved.remindAt
+    }
+    fun complete(onComplete: suspend (Idea) -> Boolean) {
+        if (!requireTitle()) return
+        scope.launch {
+            val saved = saveInPlace() ?: return@launch
+            if (onComplete(saved)) onClose()
+        }
+    }
     fun send(development: IdeaDevelopment, confirmed: Boolean) {
         if (!requireTitle()) return
         if (development.settings.address.value == null) {
@@ -127,11 +151,7 @@ internal fun IdeaEditor(
             return
         }
         scope.launch {
-            val saved = onSave(draft()) ?: return@launch
-            // What is on screen is now what is stored, so closing has nothing to discard.
-            title = saved.title
-            details = saved.details
-            remindAt = saved.remindAt
+            val saved = saveInPlace() ?: return@launch
             development.send(saved.id, confirmed)
         }
     }
@@ -177,16 +197,18 @@ internal fun IdeaEditor(
                     readOnly = busy,
                     underlined = true,
                 )
-                ReminderSection(
-                    remindAt = remindAt,
-                    defaultPreset = defaultReminder,
-                    busy = busy,
-                    onChange = { chosen ->
-                        remindAt = chosen
-                        if (chosen != null) onReminderChosen()
-                    },
-                    onSetDefault = { preset -> scope.launch { model.setDefaultReminder(preset) } },
-                )
+                if (completion == null) {
+                    ReminderSection(
+                        remindAt = remindAt,
+                        defaultPreset = defaultReminder,
+                        busy = busy,
+                        onChange = { chosen ->
+                            remindAt = chosen
+                            if (chosen != null) onReminderChosen()
+                        },
+                        onSetDefault = { preset -> scope.launch { model.setDefaultReminder(preset) } },
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(
                         Modifier.fillMaxWidth(),
@@ -259,12 +281,24 @@ internal fun IdeaEditor(
                     )
                 }
                 EditorError(error)
-                if (onDelete != null) {
+                if (onComplete != null || onDelete != null) {
                     NotebookDivider()
-                    NotebookButton(
-                        "Eliminar idea", { confirm = Confirmation.Delete },
-                        style = ActionStyle.Destructive, icon = Glyph.Trash, enabled = !busy,
-                    )
+                    if (completion != null) NotebookText(completionText(completion))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onComplete != null) {
+                            NotebookButton(
+                                if (completion == null) "Completar idea" else "Volver a ideas", { complete(onComplete) },
+                                style = ActionStyle.Secondary, icon = if (completion == null) Glyph.Check else null,
+                                enabled = !busy && !sending,
+                            )
+                        }
+                        if (onDelete != null) {
+                            NotebookButton(
+                                "Eliminar idea", { confirm = Confirmation.Delete },
+                                style = ActionStyle.Destructive, icon = Glyph.Trash, enabled = !busy,
+                            )
+                        }
+                    }
                 }
             } else {
                 val deleting = confirm == Confirmation.Delete

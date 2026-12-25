@@ -32,7 +32,10 @@ internal fun visibleFailure(unconfirmed: Boolean, delivery: Delivery?): SendFail
     null -> if (unconfirmed) SendFailure.Unknown else null
 }
 
-/** The "Desarrollo" part of the editor; [idea] is null until it has been saved. */
+/**
+ * The "Desarrollo" part of the editor; [idea] is null until it has been saved. A completed idea cannot be sent, so
+ * it only keeps the link to its conversation.
+ */
 @Composable
 internal fun DevelopmentSection(
     idea: Idea?,
@@ -46,6 +49,8 @@ internal fun DevelopmentSection(
     val deliveries by development.deliveries.collectAsState()
     val delivery = idea?.let { deliveries[it.id] }
     val submission = idea?.submission
+    val completed = idea?.completion != null
+    if (completed && submission == null) return
     val unconfirmed = idea?.unconfirmedSendAt != null
     val button = sendButton(submission != null, unconfirmed, delivery)
     val failure = visibleFailure(unconfirmed, delivery)
@@ -58,9 +63,9 @@ internal fun DevelopmentSection(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             NotebookText("Desarrollo", role = TextRole.Action)
-            NotebookButton("Conexión", onConnection, enabled = enabled, style = ActionStyle.Quiet)
+            if (!completed) NotebookButton("Conexión", onConnection, enabled = enabled, style = ActionStyle.Quiet)
         }
-        if (button == SendButton.Sending) {
+        if (button == SendButton.Sending && !completed) {
             NotebookButton("Enviando…", {}, enabled = false, style = ActionStyle.Secondary)
         } else if (submission != null) {
             NotebookText("Enviada el ${shortDate(submission.sentAt)}")
@@ -69,14 +74,14 @@ internal fun DevelopmentSection(
                     "Ver en Claude", { openConversation(submission.conversationUrl) },
                     enabled = enabled, style = ActionStyle.Secondary,
                 )
-                NotebookButton("Enviar de nuevo", onResend, enabled = enabled, style = ActionStyle.Quiet)
+                if (!completed) NotebookButton("Enviar de nuevo", onResend, enabled = enabled, style = ActionStyle.Quiet)
             }
         } else if (button == SendButton.Resend) {
             NotebookButton("Enviar de nuevo", onResend, enabled = enabled, style = ActionStyle.Secondary)
         } else {
             NotebookButton("Enviar a desarrollo", onSend, enabled = enabled, style = ActionStyle.Secondary)
         }
-        if (failure != null) {
+        if (failure != null && !completed) {
             NotebookText(
                 failure.message,
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
