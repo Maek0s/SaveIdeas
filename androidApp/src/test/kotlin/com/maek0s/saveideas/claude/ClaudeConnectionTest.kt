@@ -8,6 +8,8 @@ import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
+import java.security.KeyStoreException
+import java.security.UnrecoverableKeyException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import kotlin.test.Test
@@ -32,7 +34,20 @@ class ClaudeConnectionTest {
     private fun newSecretKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
     private fun connection(key: SecretKey = secretKey, files: FileSystem = fileSystem) =
-        ClaudeConnection(directory, KeyCipher { key }, files)
+        ClaudeConnection(directory, KeyCipher({ key }, {}), files)
+
+    /** A key store whose entry cannot be read until it is forgotten and created again. */
+    private inner class DamagedKeyStore(private val repairable: Boolean = true) {
+        var forgotten = 0
+        private val newKey = newSecretKey()
+        val cipher = KeyCipher(
+            secretKey = {
+                if (forgotten == 0 || !repairable) throw UnrecoverableKeyException("entrada dañada")
+                newKey
+            },
+            forgetKey = { forgotten++ },
+        )
+    }
 
     private fun storedFiles(): List<Path> = fileSystem.allPaths.filter { fileSystem.metadata(it).isRegularFile }
 
@@ -160,6 +175,68 @@ class ClaudeConnectionTest {
         val connection = connection(files = failingMove)
 
         assertFailsWith<IOException> { connection.save(ADDRESS, KEY) }
+
+        assertNull(connection.address.value)
+        assertEquals(emptyList(), storedFiles())
+    }
+
+    @Test
+    fun replacesADamagedCipherKeyWhenSavingANewKey() = runTest {
+        connection().save(ADDRESS, KEY)
+        val store = DamagedKeyStore()
+        val connection = ClaudeConnection(directory, store.cipher, fileSystem)
+
+        connection.save(OTHER_ADDRESS, "otra-clave")
+
+        assertEquals(1, store.forgotten)
+        assertEquals(ClaudeCredentials(OTHER_ADDRESS, "otra-clave"), connection.credentials())
+    }
+
+    @Test
+    fun keepsTheSavedConnectionWhenTheCipherKeyCannotBeReplaced() = runTest {
+        connection().save(ADDRESS, KEY)
+        val store = DamagedKeyStore(repairable = false)
+        val connection = ClaudeConnection(directory, store.cipher, fileSystem)
+        connection.load()
+
+        assertFailsWith<UnrecoverableKeyException> { connection.save(OTHER_ADDRESS, "otra-clave") }
+
+        assertEquals(1, store.forgotten)
+        assertEquals(ADDRESS, connection.address.value)
+        assertEquals(ClaudeCredentials(ADDRESS, KEY), connection().credentials())
+    }
+
+    @Test
+    fun doesNotForgetTheCipherKeyWhenTheSavedKeyIsKept() = runTest {
+        connection().save(ADDRESS, KEY)
+        val store = DamagedKeyStore()
+        val connection = ClaudeConnection(directory, store.cipher, fileSystem)
+
+        val error = assertFailsWith<InvalidConnection> { connection.save(OTHER_ADDRESS, "") }
+
+        assertEquals(ASK_FOR_KEY, error.message)
+        assertNull(connection.credentials())
+        assertEquals(0, store.forgotten)
+    }
+
+    @Test
+    fun clearingForgetsTheCipherKeyAfterDeletingTheFiles() = runTest {
+        connection().save(ADDRESS, KEY)
+        var filesWhenForgotten: List<Path>? = null
+        val connection = ClaudeConnection(directory, KeyCipher({ secretKey }, { filesWhenForgotten = storedFiles() }), fileSystem)
+
+        connection.clear()
+
+        assertEquals(emptyList(), filesWhenForgotten)
+    }
+
+    @Test
+    fun clearsTheConnectionEvenIfTheCipherKeyCannotBeForgotten() = runTest {
+        val cipher = KeyCipher({ secretKey }, { throw KeyStoreException("no disponible") })
+        val connection = ClaudeConnection(directory, cipher, fileSystem)
+        connection.save(ADDRESS, KEY)
+
+        connection.clear()
 
         assertNull(connection.address.value)
         assertEquals(emptyList(), storedFiles())

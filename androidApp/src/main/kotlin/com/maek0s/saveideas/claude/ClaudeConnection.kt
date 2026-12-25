@@ -67,6 +67,11 @@ internal class ClaudeConnection(
         fileSystem.delete(temporary)
         fileSystem.delete(file)
         savedAddress.value = null
+        try {
+            cipher.forgetKey()
+        } catch (_: Exception) {
+            // Without the files the key protects nothing, and saving a connection replaces a damaged one.
+        }
     }
 
     private suspend fun <T> onDisk(action: () -> T): T = mutex.withLock { withContext(Dispatchers.IO) { action() } }

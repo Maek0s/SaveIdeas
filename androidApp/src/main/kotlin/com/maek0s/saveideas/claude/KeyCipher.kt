@@ -16,9 +16,16 @@ private const val TAG_BITS = 128
 private const val KEYSTORE = "AndroidKeyStore"
 private const val ALIAS = "saveideas.claude"
 
-internal class KeyCipher(private val secretKey: () -> SecretKey) {
-    /** The 12 byte IV followed by the encrypted text. */
-    fun encrypt(text: String): ByteString {
+internal class KeyCipher(private val secretKey: () -> SecretKey, val forgetKey: () -> Unit) {
+    /** The 12 byte IV followed by the encrypted text. A key that can no longer be used is replaced once. */
+    fun encrypt(text: String): ByteString = try {
+        encryptOnce(text)
+    } catch (_: Exception) {
+        forgetKey()
+        encryptOnce(text)
+    }
+
+    private fun encryptOnce(text: String): ByteString {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         // The cipher picks the IV: Android Keystore rejects one chosen by the caller.
@@ -31,6 +38,11 @@ internal class KeyCipher(private val secretKey: () -> SecretKey) {
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
         return cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
     }
+}
+
+/** Deletes the key; the next use of [keystoreKey] creates another one. */
+internal fun forgetKeystoreKey() {
+    KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
 }
 
 /** The key that never leaves the Android Keystore, created on first use. */

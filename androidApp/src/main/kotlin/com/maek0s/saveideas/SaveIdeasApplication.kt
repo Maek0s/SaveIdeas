@@ -6,6 +6,7 @@ import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.claude.ClaudeConnection
 import com.maek0s.saveideas.claude.ClaudeRoutine
 import com.maek0s.saveideas.claude.KeyCipher
+import com.maek0s.saveideas.claude.forgetKeystoreKey
 import com.maek0s.saveideas.claude.keystoreKey
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
@@ -23,7 +24,7 @@ class SaveIdeasApplication : Application() {
     // Outlives every screen, so a send finishes and keeps its link after the editor is closed.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     // Kept out of backups: the key is encrypted with a Keystore key that does not leave this device.
-    private val claude by lazy { ClaudeConnection(noBackupFilesDir.toOkioPath(), KeyCipher(::keystoreKey)) }
+    private val claude by lazy { ClaudeConnection(noBackupFilesDir.toOkioPath(), KeyCipher(::keystoreKey, ::forgetKeystoreKey)) }
     val development by lazy {
         IdeaDevelopment(notebook, ClaudeRoutine(credentials = claude::credentials), claude, scope)
     }
