@@ -44,7 +44,8 @@ private fun ProjectFilter.key(): String? = when (this) {
  *
  * [openNewIdea] receives the active category and project so a new idea starts inside the current view.
  * [openIdeaId] opens that idea in the editor (e.g. from a reminder notification); [onIdeaOpened] is then called
- * so the caller can forget it. [sync] is null in the builds that do not synchronize.
+ * so the caller can forget it. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
+ * also be pulled down to synchronize, which is only for touch screens.
  */
 @Composable
 fun SaveIdeasApp(
@@ -57,6 +58,7 @@ fun SaveIdeasApp(
     development: IdeaDevelopment? = null,
     openConversation: (String) -> Unit = {},
     sync: SyncAccess? = null,
+    pullToSync: Boolean = false,
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
@@ -219,108 +221,110 @@ fun SaveIdeasApp(
                     Modifier.fillMaxWidth().weight(1f).imePadding(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    LazyColumn(
-                        state = if (completed) completedPosition else listPosition,
-                        modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
-                    ) {
-                        item(key = "tools") {
-                            ListTools(
-                                query, onQuery = { query = it },
-                                favorites, onFavorites = { favorites = !favorites },
-                                categoriesEnabled = contents != null && !state.busy,
-                                onCategories = { model.clearError(); showCategories = true },
-                                connectionEnabled = !state.busy,
-                                onConnection = if (sync == null) null else openConnection,
-                            )
-                            // Wraps instead of squeezing the heading, which would break its words with large text.
-                            FlowRow(
-                                Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                NotebookText(heading, Modifier.semantics { heading() }, role = TextRole.Section, maxLines = 2)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (contents != null) {
-                                        NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
-                                    }
-                                    if (completed) {
-                                        IconAction(Glyph.Close, "Ver las ideas pendientes", { completed = false })
-                                    } else if (activeProject != ProjectFilter.All) {
-                                        IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
-                                    }
-                                }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                                    NotebookButton("Proyectos", {
-                                        model.clearError()
-                                        showProjects = true
-                                    }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
-                                }
-                            }
-                            if (activeCategory != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.weight(1f, fill = false)) { CategoryChips(listOf(activeCategory)) }
-                                    IconAction(Glyph.Close, "Quitar filtro de categoría", { categoryFilter = null })
-                                }
-                            }
-                            NotebookDivider()
-                        }
-                        if (state.error != null) {
-                            item(key = "error") {
-                                ListIssue(state.error.orEmpty()) {
-                                    if (contents == null) {
-                                        NotebookButton("Volver a intentar", { scope.launch { model.load() } }, style = ActionStyle.Secondary)
-                                    }
-                                }
-                            }
-                        }
-                        if (keyRejected) {
-                            item(key = "rejectedKey") {
-                                ListIssue("GitHub no reconoce la clave. Revísala en Conexión.") {
-                                    NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
-                                }
-                            }
-                        }
-                        if (sessionExpired) {
-                            item(key = "expiredSession") {
-                                ListIssue("Vuelve a entrar con Google.") {
-                                    NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
-                                }
-                            }
-                        }
-                        if (contents == null && state.error == null) {
-                            item(key = "loading") {
-                                NotebookText("Abriendo el cuaderno…", Modifier.padding(vertical = 16.dp))
-                            }
-                        } else if (contents != null && filtered.isEmpty()) {
-                            item(key = "empty") {
-                                val (title, hint) = emptyNotebookTexts(
-                                    searching = query.isNotBlank(),
-                                    favorites = favorites,
-                                    categoryFiltered = activeCategory != null,
-                                    project = activeProject,
-                                    completedView = completed,
-                                    anyCompleted = completedIdeas.isNotEmpty(),
+                    PullToSync(sync.takeIf { pullToSync }) {
+                        LazyColumn(
+                            state = if (completed) completedPosition else listPosition,
+                            modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
+                        ) {
+                            item(key = "tools") {
+                                ListTools(
+                                    query, onQuery = { query = it },
+                                    favorites, onFavorites = { favorites = !favorites },
+                                    categoriesEnabled = contents != null && !state.busy,
+                                    onCategories = { model.clearError(); showCategories = true },
+                                    connectionEnabled = !state.busy,
+                                    onConnection = if (sync == null) null else openConnection,
                                 )
-                                EmptyNotebook(title, hint)
+                                // Wraps instead of squeezing the heading, which would break its words with large text.
+                                FlowRow(
+                                    Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NotebookText(heading, Modifier.semantics { heading() }, role = TextRole.Section, maxLines = 2)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        if (contents != null) {
+                                            NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
+                                        }
+                                        if (completed) {
+                                            IconAction(Glyph.Close, "Ver las ideas pendientes", { completed = false })
+                                        } else if (activeProject != ProjectFilter.All) {
+                                            IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
+                                        }
+                                    }
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                        NotebookButton("Proyectos", {
+                                            model.clearError()
+                                            showProjects = true
+                                        }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
+                                    }
+                                }
+                                if (activeCategory != null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f, fill = false)) { CategoryChips(listOf(activeCategory)) }
+                                        IconAction(Glyph.Close, "Quitar filtro de categoría", { categoryFilter = null })
+                                    }
+                                }
+                                NotebookDivider()
                             }
-                        }
-                        items(filtered, key = Idea::id) { idea ->
-                            IdeaRow(
-                                idea, idea.categoryIds.mapNotNull(categoryIndex::get), !state.busy,
-                                onOpen = { model.clearError(); openEditor(idea) },
-                                onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
-                                project = if (activeProject == ProjectFilter.All) idea.projectId?.let(projectIndex::get) else null,
-                            )
-                        }
-                        if (!completed && completedIdeas.isNotEmpty()) {
-                            item(key = "completed") {
-                                // Every idea already draws a divider below itself.
-                                if (pendingIdeas.isEmpty()) NotebookDivider()
-                                CompletedRow(completedIdeas.size, !state.busy) { model.clearError(); completed = true }
+                            if (state.error != null) {
+                                item(key = "error") {
+                                    ListIssue(state.error.orEmpty()) {
+                                        if (contents == null) {
+                                            NotebookButton("Volver a intentar", { scope.launch { model.load() } }, style = ActionStyle.Secondary)
+                                        }
+                                    }
+                                }
+                            }
+                            if (keyRejected) {
+                                item(key = "rejectedKey") {
+                                    ListIssue("GitHub no reconoce la clave. Revísala en Conexión.") {
+                                        NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
+                                    }
+                                }
+                            }
+                            if (sessionExpired) {
+                                item(key = "expiredSession") {
+                                    ListIssue("Vuelve a entrar con Google.") {
+                                        NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
+                                    }
+                                }
+                            }
+                            if (contents == null && state.error == null) {
+                                item(key = "loading") {
+                                    NotebookText("Abriendo el cuaderno…", Modifier.padding(vertical = 16.dp))
+                                }
+                            } else if (contents != null && filtered.isEmpty()) {
+                                item(key = "empty") {
+                                    val (title, hint) = emptyNotebookTexts(
+                                        searching = query.isNotBlank(),
+                                        favorites = favorites,
+                                        categoryFiltered = activeCategory != null,
+                                        project = activeProject,
+                                        completedView = completed,
+                                        anyCompleted = completedIdeas.isNotEmpty(),
+                                    )
+                                    EmptyNotebook(title, hint)
+                                }
+                            }
+                            items(filtered, key = Idea::id) { idea ->
+                                IdeaRow(
+                                    idea, idea.categoryIds.mapNotNull(categoryIndex::get), !state.busy,
+                                    onOpen = { model.clearError(); openEditor(idea) },
+                                    onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
+                                    project = if (activeProject == ProjectFilter.All) idea.projectId?.let(projectIndex::get) else null,
+                                )
+                            }
+                            if (!completed && completedIdeas.isNotEmpty()) {
+                                item(key = "completed") {
+                                    // Every idea already draws a divider below itself.
+                                    if (pendingIdeas.isEmpty()) NotebookDivider()
+                                    CompletedRow(completedIdeas.size, !state.busy) { model.clearError(); completed = true }
+                                }
                             }
                         }
                     }

@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
                 development = app.development,
                 openConversation = ::openConversation,
                 sync = app.sync.collectAsState().value,
+                pullToSync = true,
             )
         }
     }

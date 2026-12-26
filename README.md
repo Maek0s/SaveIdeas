@@ -56,7 +56,7 @@ El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todo
 
 ## Sincronizar el móvil y el PC
 
-Con la sincronización, el cuaderno es el mismo en Android y en Windows: entras con Google en los dos y los cambios pasan solos de uno a otro mientras usas la app, también los que hiciste sin conexión. Si cambias el mismo texto en los dos sitios, se conservan las dos versiones. Una idea que eliminas en un dispositivo se elimina también en el otro, salvo que allí la hayas editado.
+Con la sincronización, el cuaderno es el mismo en Android y en Windows: entras con Google en los dos y los cambios pasan solos de uno a otro mientras usas la app, también los que hiciste sin conexión. En Android, desliza la lista hacia abajo para sincronizar al momento. Si cambias el mismo texto en los dos sitios, se conservan las dos versiones. Una idea que eliminas en un dispositivo se elimina también en el otro, salvo que allí la hayas editado.
 
 **Las descargas de esta página no la incluyen.** Necesitas un proyecto propio de [Supabase](https://supabase.com/) y compilar la app con sus datos:
 
