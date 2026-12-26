@@ -52,6 +52,7 @@ class IdeaNotebook(
             val stored = contents.ideas.find { it.id == id }
             // A completed idea has no reminder, even if the editor was opened before it was completed.
             val remindAt = draft.remindAt?.takeIf { stored?.completion == null && (it > now || it == stored?.remindAt) }
+            val unfinished = draft.unfinished && stored?.completion == null
             val ideas = if (id == null) {
                 contents.ideas + Idea(
                     id = Uuid.random().toString(),
@@ -63,13 +64,14 @@ class IdeaNotebook(
                     categoryIds = categoryIds,
                     projectId = projectId,
                     remindAt = remindAt,
+                    unfinished = unfinished,
                 )
             } else {
                 check(contents.ideas.any { it.id == id })
                 contents.ideas.map { idea ->
                     if (idea.id == id) idea.copy(
                         title = title, details = details, updatedAt = now, categoryIds = categoryIds, projectId = projectId,
-                        remindAt = remindAt,
+                        remindAt = remindAt, unfinished = unfinished,
                     ) else idea
                 }
             }
@@ -90,7 +92,7 @@ class IdeaNotebook(
         val completion = IdeaCompletion(timestamp())
         contents.copy(
             ideas = contents.ideas.map {
-                if (it.id == id && it.completion == null) it.copy(completion = completion, remindAt = null) else it
+                if (it.id == id && it.completion == null) it.copy(completion = completion, remindAt = null, unfinished = false) else it
             },
         )
     }
@@ -107,7 +109,7 @@ class IdeaNotebook(
             val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty()) ?: return@map idea
             // GitHub sets mergedAt: with this clock behind, reopening could look earlier than the acceptance it undoes.
             val completedAt = maxOf(now, accepted.mergedAt ?: now)
-            idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null)
+            idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null, unfinished = false)
         }
         if (ideas == stored.ideas) stored else stored.copy(ideas = ideas).also { store(it) }
     }

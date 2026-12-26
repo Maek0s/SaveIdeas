@@ -40,7 +40,8 @@ private enum class Managing { Categories, Projects, NewProject, Connection }
  */
 internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft, completed: Boolean): Boolean =
     draft.title != stored.title || draft.details != stored.details || draft.projectId != stored.projectId ||
-        draft.categoryIds.toSet() != stored.categoryIds.toSet() || !completed && draft.remindAt != stored.remindAt
+        draft.categoryIds.toSet() != stored.categoryIds.toSet() ||
+        !completed && (draft.remindAt != stored.remindAt || draft.unfinished != stored.unfinished)
 
 /**
  * Editor of one idea.
@@ -76,6 +77,7 @@ internal fun IdeaEditor(
     var categoryIds by rememberSaveable { mutableStateOf(initialCategoryIds) }
     var projectId by rememberSaveable { mutableStateOf(initialProjectId) }
     var remindAt by rememberSaveable { mutableStateOf(idea?.remindAt) }
+    var unfinished by rememberSaveable { mutableStateOf(idea?.unfinished == true) }
     var managing by rememberSaveable { mutableStateOf<Managing?>(null) }
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
@@ -118,7 +120,7 @@ internal fun IdeaEditor(
         null -> Unit
     }
 
-    fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt)
+    fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt, unfinished)
     fun hasUnsavedChanges(): Boolean {
         val stored = IdeaDraft(
             title = idea?.title.orEmpty(),
@@ -126,6 +128,7 @@ internal fun IdeaEditor(
             categoryIds = initialCategoryIds.filter(availableIds::contains),
             projectId = initialProjectId?.takeIf(projectIds::contains),
             remindAt = idea?.remindAt,
+            unfinished = idea?.unfinished == true,
         )
         return unsavedChanges(draft(), stored, completed = completion != null)
     }
@@ -151,6 +154,7 @@ internal fun IdeaEditor(
         title = saved.title
         details = saved.details
         remindAt = saved.remindAt
+        unfinished = saved.unfinished
     }
     fun complete(onComplete: suspend (Idea) -> Boolean) {
         if (!requireTitle()) return
@@ -202,87 +206,98 @@ internal fun IdeaEditor(
                         titleFocusedOnOpen = titleFocus.requestFocus()
                     }
                 }
-                NotebookField(
-                    value = details,
-                    onValueChange = { details = it },
-                    label = "Detalles",
-                    placeholder = "Escribe tu idea…",
-                    modifier = Modifier.fillMaxWidth(),
-                    visibleLabel = false,
-                    minLines = if (overlay) 3 else 6,
-                    maxLines = 12,
-                    readOnly = busy,
-                    underlined = true,
-                )
+                DetailsEditor(details, onChange = { details = it }, readOnly = busy, compact = overlay)
                 if (completion == null) {
-                    ReminderSection(
-                        remindAt = remindAt,
-                        defaultPreset = defaultReminder,
-                        busy = busy,
-                        onChange = { chosen ->
-                            remindAt = chosen
-                            if (chosen != null) onReminderChosen()
-                        },
-                        onSetDefault = { preset -> scope.launch { model.setDefaultReminder(preset) } },
-                    )
+                    EditorCard("Estado") {
+                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CategoryOption("Preparada", !unfinished, multiple = false, enabled = !busy, fill = false) {
+                                unfinished = false
+                            }
+                            CategoryOption("Por terminar", unfinished, multiple = false, enabled = !busy, fill = false) {
+                                unfinished = true
+                            }
+                        }
+                        if (unfinished) {
+                            NotebookText(
+                                "La encontrarás en el filtro «Por terminar» para acabarla o refinarla.",
+                                role = TextRole.Small, color = colors.secondary,
+                            )
+                        }
+                    }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NotebookText("Proyecto", role = TextRole.Action)
-                        Row {
-                            NotebookButton("Nuevo proyecto", {
-                                model.clearError()
-                                managing = Managing.NewProject
-                            }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Plus)
-                            if (projects.isNotEmpty()) {
-                                IconAction(Glyph.Folder, "Administrar proyectos", {
+                EditorCard("Organización") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NotebookText("Proyecto", role = TextRole.Action)
+                            Row {
+                                NotebookButton("Nuevo proyecto", {
                                     model.clearError()
-                                    managing = Managing.Projects
-                                }, enabled = !busy)
-                            }
-                        }
-                    }
-                    FlowRow(
-                        Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        CategoryOption("Sin proyecto", selectedProjectId == null, multiple = false, enabled = !busy, fill = false) {
-                            projectId = null
-                        }
-                        for (project in projects) {
-                            CategoryOption(project.name, project.id == selectedProjectId, multiple = false, enabled = !busy, fill = false) {
-                                projectId = project.id
-                            }
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        NotebookText("Categorías", role = TextRole.Action)
-                        NotebookButton("Administrar categorías", {
-                            model.clearError()
-                            managing = Managing.Categories
-                        }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
-                    }
-                    if (categories.isEmpty()) {
-                        NotebookText("Aún no hay categorías.", role = TextRole.Small, color = colors.secondary)
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (category in categories) {
-                                CategoryOption(category.name, category.id in selectedIds, multiple = true, enabled = !busy) {
-                                    categoryIds = if (category.id in selectedIds) selectedIds - category.id else selectedIds + category.id
+                                    managing = Managing.NewProject
+                                }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Plus)
+                                if (projects.isNotEmpty()) {
+                                    IconAction(Glyph.Folder, "Administrar proyectos", {
+                                        model.clearError()
+                                        managing = Managing.Projects
+                                    }, enabled = !busy)
                                 }
                             }
                         }
+                        FlowRow(
+                            Modifier.selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            CategoryOption("Sin proyecto", selectedProjectId == null, multiple = false, enabled = !busy, fill = false) {
+                                projectId = null
+                            }
+                            for (project in projects) {
+                                CategoryOption(project.name, project.id == selectedProjectId, multiple = false, enabled = !busy, fill = false) {
+                                    projectId = project.id
+                                }
+                            }
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NotebookText("Categorías", role = TextRole.Action)
+                            NotebookButton("Administrar categorías", {
+                                model.clearError()
+                                managing = Managing.Categories
+                            }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
+                        }
+                        if (categories.isEmpty()) {
+                            NotebookText("Aún no hay categorías.", role = TextRole.Small, color = colors.secondary)
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (category in categories) {
+                                    CategoryOption(category.name, category.id in selectedIds, multiple = true, enabled = !busy) {
+                                        categoryIds = if (category.id in selectedIds) selectedIds - category.id else selectedIds + category.id
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (completion == null) {
+                    EditorCard {
+                        ReminderSection(
+                            remindAt = remindAt,
+                            defaultPreset = defaultReminder,
+                            busy = busy,
+                            onChange = { chosen ->
+                                remindAt = chosen
+                                if (chosen != null) onReminderChosen()
+                            },
+                            onSetDefault = { preset -> scope.launch { model.setDefaultReminder(preset) } },
+                        )
                     }
                 }
                 if (development != null) {

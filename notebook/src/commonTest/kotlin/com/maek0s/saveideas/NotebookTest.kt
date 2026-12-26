@@ -59,7 +59,7 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val file = directory / "notebook.json"
-        val original = """{"schema":6,"ideas":[]}"""
+        val original = """{"schema":7,"ideas":[]}"""
         disk.createDirectories(directory)
         disk.write(file) { writeUtf8(original) }
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk))
