@@ -50,9 +50,7 @@ internal fun DevelopmentSection(
     val submission = idea?.submission
     if (idea?.completion != null) {
         if (submission != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                NotebookDivider()
-                NotebookText("Desarrollo", role = TextRole.Action)
+            EditorCard("Desarrollo") {
                 SentIdea(submission, enabled, openConversation)
             }
         }
@@ -64,14 +62,13 @@ internal fun DevelopmentSection(
     val button = sendButton(submission != null, unconfirmed, delivery)
     val failure = visibleFailure(unconfirmed, delivery)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        NotebookDivider()
+    EditorCard {
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            NotebookText("Desarrollo", role = TextRole.Action)
+            NotebookText("Desarrollo", role = TextRole.Card)
             NotebookButton("Conexión", onConnection, enabled = enabled, style = ActionStyle.Quiet)
         }
         if (button == SendButton.Sending) {

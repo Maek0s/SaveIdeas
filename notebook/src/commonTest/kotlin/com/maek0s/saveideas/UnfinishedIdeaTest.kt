@@ -1,0 +1,68 @@
+package com.maek0s.saveideas
+
+import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.application.Proposal
+import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.filterIdeas
+import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import okio.Path.Companion.toPath
+import okio.fakefilesystem.FakeFileSystem
+
+class UnfinishedIdeaTest {
+    private val disk = FakeFileSystem()
+    private val directory = "/notebook".toPath()
+    private fun notebook() = IdeaNotebook(JsonIdeaRepository(directory, disk)) { 10L }
+    private fun stored() = disk.read(directory / "notebook.json") { readUtf8() }
+
+    @Test
+    fun anIdeaCanBeKeptAsUnfinishedAndLaterFinished() = runTest {
+        val id = notebook().save(IdeaDraft("Luz", "", unfinished = true), null).single().id
+        assertTrue(notebook().load().ideas.single().unfinished)
+        assertTrue(stored().startsWith("""{"schema":6,"""))
+
+        notebook().save(IdeaDraft("Luz", ""), id)
+        assertFalse(notebook().load().ideas.single().unfinished)
+    }
+
+    @Test
+    fun aNotebookWithoutUnfinishedIdeasKeepsThePreviousFormat() = runTest {
+        notebook().save(IdeaDraft("Luz", ""), null)
+        assertTrue(stored().startsWith("""{"schema":5,"""))
+        assertFalse("unfinished" in stored())
+    }
+
+    @Test
+    fun completingFinishesTheIdea() = runTest {
+        val notebook = notebook()
+        val id = notebook.save(IdeaDraft("Luz", "", unfinished = true), null).single().id
+        assertFalse(notebook.complete(id).ideas.single().unfinished)
+        // An editor opened before it was completed cannot mark it again.
+        assertFalse(notebook.save(IdeaDraft("Luz", "", unfinished = true), id).single().unfinished)
+        assertFalse(notebook.reopen(id).ideas.single().unfinished)
+    }
+
+    @Test
+    fun anAcceptedProposalFinishesTheIdea() = runTest {
+        val notebook = notebook()
+        val id = notebook.save(IdeaDraft("Luz", "", unfinished = true), null).single().id
+        notebook.recordSubmission(id, "https://claude.ai/code/x")
+        val url = "https://github.com/usuario/proyecto/pull/1"
+        val idea = notebook.completeAccepted(listOf(Proposal(id, url, open = false, mergedAt = 20L))).ideas.single()
+        assertEquals(url, idea.completion?.proposalUrl)
+        assertFalse(idea.unfinished)
+    }
+
+    @Test
+    fun listsOnlyTheUnfinishedIdeasWhenAsked() = runTest {
+        val notebook = notebook()
+        notebook.save(IdeaDraft("Lista", ""), null)
+        val ideas = notebook.save(IdeaDraft("A medias", "", unfinished = true), null)
+        assertEquals(listOf("A medias"), filterIdeas(ideas, "", false, unfinishedOnly = true).map { it.title })
+        assertEquals(2, filterIdeas(ideas, "", false).size)
+    }
+}

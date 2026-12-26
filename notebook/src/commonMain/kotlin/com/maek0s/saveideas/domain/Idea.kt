@@ -1,5 +1,7 @@
 package com.maek0s.saveideas.domain
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -11,6 +13,7 @@ data class IdeaSubmission(val conversationUrl: String, val sentAt: Long)
 @Serializable
 data class IdeaCompletion(val completedAt: Long, val proposalUrl: String? = null)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Idea(
     val id: String,
@@ -30,6 +33,8 @@ data class Idea(
     val completion: IdeaCompletion? = null,
     /** Epoch millis when a completed idea was last taken back; null if it never was. */
     val reopenedAt: Long? = null,
+    /** The user still has to finish writing it. Stored only when true, so it does not change other notebooks. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val unfinished: Boolean = false,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )
@@ -40,6 +45,7 @@ data class IdeaDraft(
     val categoryIds: List<String> = emptyList(),
     val projectId: String? = null,
     val remindAt: Long? = null,
+    val unfinished: Boolean = false,
 )
 
 /** Project filter for the notebook: every idea, only ideas without a project, or one project. */
@@ -68,11 +74,13 @@ fun filterIdeas(
     categoryId: String? = null,
     project: ProjectFilter = ProjectFilter.All,
     completed: Boolean = false,
+    unfinishedOnly: Boolean = false,
 ): List<Idea> {
     val terms = query.searchKey().split(Regex("\\s+")).filter(String::isNotEmpty)
     return ideas.asSequence()
         .filter { (it.completion != null) == completed }
         .filter { !favoritesOnly || it.favorite }
+        .filter { !unfinishedOnly || it.unfinished }
         .filter { categoryId == null || categoryId in it.categoryIds }
         .filter { idea ->
             when (project) {
