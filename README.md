@@ -144,16 +144,11 @@ cd SaveIdeas
 
 El APK se genera en `androidApp/build/outputs/apk/debug/` y el MSI en `notebook/build/compose/binaries/main/msi/`.
 
-## Estructura del proyecto
+## Documentación
 
-| Ruta | Responsabilidad |
+| Documento | Contenido |
 | --- | --- |
-| [`notebook/src/commonMain`](notebook/src/commonMain) | Dominio, casos de uso, almacenamiento JSON e interfaz compartida con Kotlin y Compose Multiplatform |
-| [`androidApp`](androidApp) | Actividades Android con Jetpack Compose, widget de pantalla de inicio, envío de ideas a Claude y consulta de propuestas en GitHub |
-| [`notebook/src/jvmCommonMain`](notebook/src/jvmCommonMain) | Conexión con Supabase que comparten Android y Windows |
-| [`supabase`](supabase) | Base de datos de la sincronización y sus pruebas |
-| [`notebook/src/desktopMain`](notebook/src/desktopMain) | Entrada y empaquetado para Windows con Compose Desktop |
-| [`notebook/src/commonTest`](notebook/src/commonTest) | Pruebas de persistencia, compatibilidad de datos, búsqueda y categorías |
-| [`androidApp/src/test`](androidApp/src/test) | Pruebas de las conexiones con Claude y GitHub, del envío y de la consulta de propuestas |
-
-El cuaderno se guarda en un JSON versionado que se reemplaza de forma atómica. `IdeaConnector` es el contrato del envío y `ProposalSource`, el de la consulta de propuestas; sus implementaciones están en `androidApp`.
+| [Arquitectura](docs/arquitectura.md) | Módulos, capas, contratos y reglas que conviene conservar |
+| [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, estilo y publicación de versiones |
+| [Registro de cambios](CHANGELOG.md) | Qué cambia en cada versión |
+| [Pendiente](docs/pendiente.md) | Verificaciones que quedan por hacer |

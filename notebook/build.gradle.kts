@@ -7,11 +7,11 @@ import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("multiplatform")
-    kotlin("plugin.serialization")
-    kotlin("plugin.compose")
-    id("com.android.kotlin.multiplatform.library")
-    id("org.jetbrains.compose")
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
+    alias(libs.plugins.compose.multiplatform)
 }
 
 val releaseVersion = providers.gradleProperty("saveIdeasVersion").get()
@@ -139,30 +139,30 @@ kotlin {
             kotlin.srcDir(generateAppVersion)
         }
         commonMain.dependencies {
-            implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1")
-            api("com.squareup.okio:okio:3.15.0")
+            implementation(libs.compose.foundation)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
+            api(libs.okio)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-            implementation("com.squareup.okio:okio-fakefilesystem:3.15.0")
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.okio.fakefilesystem)
         }
         named("jvmCommonMain") {
             kotlin.srcDir(generateSyncConfiguration)
         }
         named("desktopTest") {
             dependencies {
-                implementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+                implementation(libs.mockwebserver)
             }
         }
         named("desktopMain") {
             dependencies {
                 implementation(compose.desktop.currentOs)
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
-                implementation("net.java.dev.jna:jna-platform:5.19.1")
+                implementation(libs.kotlinx.coroutines.swing)
+                implementation(libs.jna.platform)
             }
         }
     }
