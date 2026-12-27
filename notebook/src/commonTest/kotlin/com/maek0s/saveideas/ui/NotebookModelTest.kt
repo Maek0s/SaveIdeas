@@ -14,6 +14,7 @@ import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ProjectFilter
 import com.maek0s.saveideas.domain.asDraft
+import com.maek0s.saveideas.domain.withoutEmptySections
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -92,25 +93,20 @@ class NotebookModelTest {
     }
 
     @Test
-    fun knowsWhenTheEditorHasUnsavedChanges() {
+    fun onlyTheTextOfTheIdeaHasToBeSaved() {
         val stored = IdeaDraft("Idea", "Detalles", listOf("a", "b"), "proyecto", remindAt = 1_000)
 
-        assertFalse(unsavedChanges(stored, stored, completed = false))
-        assertFalse(unsavedChanges(stored.copy(categoryIds = listOf("b", "a")), stored, completed = false))
-        val edits = listOf(
-            stored.copy(title = "Otra"),
-            stored.copy(details = ""),
-            stored.copy(categoryIds = listOf("a")),
-            stored.copy(projectId = null),
+        assertTrue(unsavedChanges(stored.copy(title = "Otra"), stored))
+        assertTrue(unsavedChanges(stored.copy(details = ""), stored))
+        // An idea from before may have empty sections, which the editor takes away without anyone writing.
+        val withEmptySection = stored.copy(details = "Detalles\n\n## \n")
+        assertFalse(unsavedChanges(withEmptySection.copy(details = withoutEmptySections(withEmptySection.details)), withEmptySection))
+        // The rest is stored as soon as it changes.
+        val arranged = listOf(
+            stored, stored.copy(categoryIds = listOf("a")), stored.copy(projectId = null),
+            stored.copy(remindAt = null), stored.copy(unfinished = true),
         )
-        for (edit in edits) for (completed in listOf(false, true)) {
-            assertTrue(unsavedChanges(edit, stored, completed), "$edit, completed = $completed")
-        }
-
-        // The editor of a completed idea does not show the reminder it may still hold.
-        val withoutReminder = stored.copy(remindAt = null)
-        assertTrue(unsavedChanges(stored, withoutReminder, completed = false))
-        assertFalse(unsavedChanges(stored, withoutReminder, completed = true))
+        for (draft in arranged) assertFalse(unsavedChanges(draft, stored), "$draft")
     }
 
     @Test
@@ -124,8 +120,10 @@ class NotebookModelTest {
             submission = IdeaSubmission("https://claude.ai/code/session_1", 3L), completion = IdeaCompletion(3L),
         )
         val followed = opened.following(remote)
-        // What the editor compares with stays, and the rest is what comes back if the idea is deleted elsewhere.
-        assertEquals(opened.asDraft(), followed.asDraft())
+        // The text the editor compares with stays, and the rest is what comes back if the idea is deleted elsewhere.
+        assertEquals(remote.copy(title = opened.title, details = opened.details), followed)
+        assertNull(followed.projectId)
+        assertNull(followed.remindAt)
         assertEquals(remote.submission, followed.submission)
         assertEquals(remote.completion, followed.completion)
         assertTrue(followed.favorite)

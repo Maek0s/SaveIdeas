@@ -60,6 +60,13 @@ fun composeSections(text: SectionedText): String {
     return (intro + sections).joinToString(BLANK_LINE)
 }
 
+/** The details without the sections where neither the title nor the text was written. */
+fun withoutEmptySections(details: String): String {
+    val text = parseSections(details)
+    val written = text.sections.filter { it.title.isNotBlank() || it.body.isNotBlank() }
+    return if (written.size == text.sections.size) details else composeSections(text.copy(sections = written))
+}
+
 /** The details in one paragraph for a short preview; sections without text are left out. */
 fun previewText(details: String): String {
     val text = parseSections(details)

@@ -93,6 +93,27 @@ val generateSyncConfiguration = tasks.register<GenerateSyncConfiguration>("gener
     outputDirectory.set(layout.buildDirectory.dir("generated/syncConfiguration"))
 }
 
+/** Writes `APP_VERSION`, which the settings show. */
+abstract class GenerateAppVersion : DefaultTask() {
+    @get:Input
+    abstract val appVersion: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        outputDirectory.file("com/maek0s/saveideas/ui/AppVersion.kt").get().asFile
+            .apply { parentFile.mkdirs() }
+            .writeText("package com.maek0s.saveideas.ui\n\ninternal const val APP_VERSION = \"${appVersion.get()}\"\n")
+    }
+}
+
+val generateAppVersion = tasks.register<GenerateAppVersion>("generateAppVersion") {
+    appVersion.set(releaseVersion)
+    outputDirectory.set(layout.buildDirectory.dir("generated/appVersion"))
+}
+
 kotlin {
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
@@ -114,6 +135,9 @@ kotlin {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
     }
     sourceSets {
+        commonMain {
+            kotlin.srcDir(generateAppVersion)
+        }
         commonMain.dependencies {
             implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

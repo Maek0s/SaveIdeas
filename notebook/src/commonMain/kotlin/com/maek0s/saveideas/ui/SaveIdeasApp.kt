@@ -1,13 +1,18 @@
 package com.maek0s.saveideas.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -16,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.sync.SyncStatus
+import com.maek0s.saveideas.domain.Appearance
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ProjectFilter
 import com.maek0s.saveideas.domain.ReminderPreset
@@ -45,7 +51,7 @@ private fun ProjectFilter.key(): String? = when (this) {
  * [openNewIdea] receives the active category and project so a new idea starts inside the current view.
  * [openIdeaId] opens that idea in the editor (e.g. from a reminder notification); [onIdeaOpened] is then called
  * so the caller can forget it. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
- * also be pulled down to synchronize, which is only for touch screens.
+ * also be pulled down to synchronize, which is only for touch screens. [onDark] receives whether the app is dark.
  */
 @Composable
 fun SaveIdeasApp(
@@ -59,6 +65,7 @@ fun SaveIdeasApp(
     openConversation: (String) -> Unit = {},
     sync: SyncAccess? = null,
     pullToSync: Boolean = false,
+    onDark: (Boolean) -> Unit = {},
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
@@ -74,10 +81,13 @@ fun SaveIdeasApp(
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var projectKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var showCategories by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var manageCategories by rememberSaveable { mutableStateOf(false) }
-    var showProjects by rememberSaveable { mutableStateOf(false) }
     var manageProjects by rememberSaveable { mutableStateOf(false) }
+    var manageSections by rememberSaveable { mutableStateOf(false) }
+    // The idea whose development is shown over the list.
+    var developingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showConnection by rememberSaveable { mutableStateOf(false) }
     val keyRejected = development?.proposals?.keyRejected?.collectAsState()?.value == true
     val sessionExpired = sync?.sync?.status?.collectAsState()?.value == SyncStatus.Expired
@@ -113,23 +123,32 @@ fun SaveIdeasApp(
         editorId = null
         opened = null
     }
-    val projectHeading = when (activeProject) {
+    val projectName = when (activeProject) {
         ProjectFilter.All -> null
         ProjectFilter.Unassigned -> "Sin proyecto"
-        is ProjectFilter.Only -> projectIndex[activeProject.projectId].orEmpty()
+        is ProjectFilter.Only -> projectIndex[activeProject.projectId]
     }
-    val heading = when {
-        completed -> listOfNotNull("Completadas", projectHeading).joinToString(" · ")
-        else -> projectHeading ?: if (favorites) "Favoritas" else "Ideas"
+    // Completed ideas do not show whether they are unfinished, so that filter is not for them.
+    val filters = IdeaFilters(favorites, unfinishedOnly && !completed, activeCategoryId, activeProject)
+    fun filterBy(chosen: IdeaFilters) {
+        favorites = chosen.favorites
+        if (!completed) unfinishedOnly = chosen.unfinished
+        categoryFilter = chosen.categoryId
+        projectKey = chosen.project.key()
     }
+    val connections = listOfNotNull(
+        "Sincronización".takeIf { sync != null },
+        "Claude".takeIf { development != null },
+        "GitHub".takeIf { development?.proposals != null },
+    )
 
     LaunchedEffect(model) { model.load() }
     LaunchedEffect(openIdeaId, contents != null) {
         if (openIdeaId != null && contents != null) {
             val idea = ideas.find { it.id == openIdeaId }
             if (idea != null && editorId == null) {
-                showCategories = false; manageCategories = false; showProjects = false; manageProjects = false
-                showConnection = false
+                manageCategories = false; manageProjects = false
+                showSettings = false; showConnection = false; manageSections = false; developingId = null
                 openEditor(idea)
             }
             onIdeaOpened()
@@ -140,7 +159,7 @@ fun SaveIdeasApp(
         if (contents != null && activeProject == ProjectFilter.All) projectKey = null
     }
 
-    NotebookTheme {
+    NotebookTheme(contents?.settings?.appearance ?: Appearance.System, onDark) {
         when {
             // Stays open if the idea is deleted elsewhere: saving brings it back.
             editorId == NEW_IDEA || opened != null && contents != null -> key(editorId) {
@@ -168,7 +187,7 @@ fun SaveIdeasApp(
                     onReminderChosen = onReminderChosen,
                     handleBack = handleBack,
                     development = development,
-                    openConversation = openConversation,
+                    sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
                     sync = sync,
                 )
             }
@@ -186,16 +205,6 @@ fun SaveIdeasApp(
                     handleBack = handleBack,
                 )
             }
-            showCategories -> {
-                val close = { model.clearError(); showCategories = false }
-                handleBack(true) { if (!state.busy) close() }
-                CategoryFilterScreen(
-                    categories, activeCategoryId, state.busy,
-                    onManage = { model.clearError(); manageCategories = true },
-                    onSelect = { categoryFilter = it; close() },
-                    onClose = close,
-                )
-            }
             manageProjects -> {
                 ProjectManager(
                     projects, model, state,
@@ -203,26 +212,41 @@ fun SaveIdeasApp(
                     handleBack = handleBack,
                 )
             }
-            showProjects -> {
-                val close = { model.clearError(); showProjects = false }
-                handleBack(true) { if (!state.busy) close() }
-                ProjectFilterScreen(
-                    projects, activeProject, state.busy,
-                    onManage = { model.clearError(); manageProjects = true },
-                    onSelect = { projectKey = it.key(); close() },
-                    onClose = close,
-                )
-            }
-            else -> NotebookScreen(title = "SaveIdeas", showLogo = true, action = {
-                NotebookButton("Nueva idea", {
-                    model.clearError()
-                    completed = false
-                    unfinishedOnly = false
-                    if (openNewIdea == null) openEditor(null) else openNewIdea(activeCategoryId, activeProjectId)
-                }, enabled = contents != null && !state.busy, icon = Glyph.Plus)
+            manageSections -> SectionTitleManager(
+                contents?.settings?.sectionTitles.orEmpty(), model, state,
+                onClose = { model.clearError(); manageSections = false },
+                handleBack = handleBack,
+            )
+            showSettings -> SettingsScreen(
+                contents?.settings?.appearance ?: Appearance.System,
+                onAppearance = { scope.launch { model.setAppearance(it) } },
+                error = state.error,
+                connections,
+                connectionIssue = keyRejected || sessionExpired,
+                onConnection = { showConnection = true },
+                sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
+                onSectionTitles = { model.clearError(); manageSections = true },
+                onClose = { model.clearError(); showSettings = false },
+                handleBack = handleBack,
+            )
+            else -> NotebookScreen(title = "SaveIdeas", showLogo = true, maxWidth = 860.dp, action = {
+                IconAction(Glyph.Settings, "Ajustes", { model.clearError(); showSettings = true }, enabled = !state.busy)
             }) {
-                handleBack(completed) { completed = false }
+                handleBack(completed || showFilters) { if (showFilters) showFilters = false else completed = false }
                 val openConnection = { model.clearError(); showConnection = true }
+                val colors = notebookColors
+                val inks = remember(projects, colors) { projectInks(projects, colors) }
+                val connected = development?.settings?.address?.collectAsState()?.value != null
+                val deliveries = development?.deliveries?.collectAsState()?.value.orEmpty()
+                val developing = ideas.find { it.id == developingId }
+                if (development != null && developing != null) {
+                    DevelopmentDialog(
+                        developing, development,
+                        onConnection = { developingId = null; openConnection() },
+                        openConversation = openConversation,
+                        onClose = { developingId = null },
+                    )
+                }
                 Box(
                     Modifier.fillMaxWidth().weight(1f).imePadding(),
                     contentAlignment = Alignment.TopCenter,
@@ -231,56 +255,61 @@ fun SaveIdeasApp(
                         LazyColumn(
                             state = if (completed) completedPosition else listPosition,
                             modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
+                            // The last idea can be moved above the button for a new one.
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             item(key = "tools") {
-                                ListTools(
-                                    query, onQuery = { query = it },
-                                    favorites, onFavorites = { favorites = !favorites },
-                                    categoriesEnabled = contents != null && !state.busy,
-                                    onCategories = { model.clearError(); showCategories = true },
-                                    connectionEnabled = !state.busy,
-                                    onConnection = if (sync == null) null else openConnection,
-                                )
-                                // Wraps instead of squeezing the heading, which would break its words with large text.
-                                FlowRow(
-                                    Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    NotebookText(heading, Modifier.semantics { heading() }, role = TextRole.Section, maxLines = 2)
+                                Column {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.weight(1f)) {
+                                            NotebookField(
+                                                value = query,
+                                                onValueChange = { query = it },
+                                                label = "Buscar ideas",
+                                                placeholder = "Buscar ideas",
+                                                modifier = Modifier.fillMaxWidth(),
+                                                visibleLabel = false,
+                                                leading = Glyph.Search,
+                                                onClear = if (query.isEmpty()) null else { { query = "" } },
+                                                framed = false,
+                                            )
+                                        }
+                                        FilterButton(filters.count, showFilters, contents != null) { showFilters = !showFilters }
+                                    }
+                                    AnimatedVisibility(showFilters) {
+                                        Box(Modifier.padding(top = 12.dp)) {
+                                            FilterPanel(
+                                                filters, ::filterBy, categories, projects, inks,
+                                                unfinishedCount = unfinishedCount.takeUnless { completed },
+                                                enabled = !state.busy,
+                                                onManageProjects = { model.clearError(); manageProjects = true },
+                                                onManageCategories = { model.clearError(); manageCategories = true },
+                                            )
+                                        }
+                                    }
+                                    AnimatedVisibility(!showFilters && filters.count > 0) {
+                                        Box(Modifier.padding(top = 12.dp)) {
+                                            ActiveFilters(
+                                                filters, ::filterBy, activeCategory, projectName, activeProjectId?.let(inks::get),
+                                            )
+                                        }
+                                    }
                                     Row(
+                                        Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
+                                        if (completed) IconAction(Glyph.Back, "Ver las ideas pendientes", { completed = false })
+                                        NotebookText(
+                                            if (completed) "Completadas" else "Ideas",
+                                            Modifier.weight(1f, fill = false).semantics { heading() }, role = TextRole.Section,
+                                        )
                                         if (contents != null) {
-                                            NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
-                                        }
-                                        if (completed) {
-                                            IconAction(Glyph.Close, "Ver las ideas pendientes", { completed = false })
-                                        } else if (activeProject != ProjectFilter.All) {
-                                            IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
+                                            NotebookText(filtered.size.toString(), role = TextRole.Section, color = colors.secondary)
                                         }
                                     }
-                                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                                        NotebookButton("Proyectos", {
-                                            model.clearError()
-                                            showProjects = true
-                                        }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
-                                    }
                                 }
-                                if (activeCategory != null) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.weight(1f, fill = false)) { CategoryChips(listOf(activeCategory)) }
-                                        IconAction(Glyph.Close, "Quitar filtro de categoría", { categoryFilter = null })
-                                    }
-                                }
-                                if (!completed && (unfinishedOnly || unfinishedCount > 0)) {
-                                    CategoryOption(
-                                        "Por terminar ($unfinishedCount)", unfinishedOnly, multiple = true, enabled = true,
-                                    ) { unfinishedOnly = !unfinishedOnly }
-                                }
-                                NotebookDivider()
                             }
                             if (state.error != null) {
                                 item(key = "error") {
@@ -318,85 +347,45 @@ fun SaveIdeasApp(
                                         project = activeProject,
                                         completedView = completed,
                                         anyCompleted = completedIdeas.isNotEmpty(),
-                                        unfinishedOnly = unfinishedOnly && !completed,
+                                        unfinishedOnly = filters.unfinished,
                                     )
                                     EmptyNotebook(title, hint)
                                 }
                             }
                             items(filtered, key = Idea::id) { idea ->
-                                IdeaRow(
+                                IdeaCard(
                                     idea, idea.categoryIds.mapNotNull(categoryIndex::get), !state.busy,
                                     onOpen = { model.clearError(); openEditor(idea) },
                                     onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
-                                    project = if (activeProject == ProjectFilter.All) idea.projectId?.let(projectIndex::get) else null,
+                                    // Without moving, which would leave the ideas behind the filters while these open.
+                                    modifier = Modifier.animateItem(placementSpec = null),
+                                    project = idea.projectId?.let(projectIndex::get),
+                                    projectInk = idea.projectId?.let(inks::get),
+                                    delivery = deliveries[idea.id],
+                                    onDevelopment = if (development != null && showsDevelopment(idea, connected, deliveries[idea.id])) {
+                                        { developingId = idea.id }
+                                    } else null,
                                 )
                             }
                             if (!completed && completedIdeas.isNotEmpty()) {
                                 item(key = "completed") {
-                                    // Every idea already draws a divider below itself.
-                                    if (pendingIdeas.isEmpty()) NotebookDivider()
                                     CompletedRow(completedIdeas.size, !state.busy) { model.clearError(); completed = true }
                                 }
                             }
                         }
                     }
+                    Box(
+                        Modifier.widthIn(max = 860.dp).fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp),
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        NotebookButton("Nueva idea", {
+                            model.clearError()
+                            completed = false
+                            unfinishedOnly = false
+                            if (openNewIdea == null) openEditor(null) else openNewIdea(activeCategoryId, activeProjectId)
+                        }, Modifier.shadow(8.dp, ControlShape).heightIn(min = 56.dp), enabled = contents != null && !state.busy, icon = Glyph.Plus)
+                    }
                 }
-            }
-        }
-    }
-}
-
-/** The search and the filters, and with [onConnection] also the way to the connection screen. */
-@Composable
-private fun ListTools(
-    query: String,
-    onQuery: (String) -> Unit,
-    favorites: Boolean,
-    onFavorites: () -> Unit,
-    categoriesEnabled: Boolean,
-    onCategories: () -> Unit,
-    connectionEnabled: Boolean,
-    onConnection: (() -> Unit)?,
-) {
-    val searchAndFavorites: @Composable RowScope.() -> Unit = {
-        Box(Modifier.weight(1f)) {
-            NotebookField(
-                value = query,
-                onValueChange = onQuery,
-                label = "Buscar ideas",
-                placeholder = "Buscar ideas",
-                modifier = Modifier.fillMaxWidth(),
-                visibleLabel = false,
-                leading = Glyph.Search,
-                onClear = if (query.isEmpty()) null else { { onQuery("") } },
-            )
-        }
-        IconAction(Glyph.Star, "Solo favoritas", onFavorites, checked = favorites)
-    }
-    val categories = @Composable {
-        NotebookButton("Categorías", onCategories, enabled = categoriesEnabled, style = ActionStyle.Quiet)
-    }
-    val space = Arrangement.spacedBy(4.dp)
-    if (onConnection == null) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = space) {
-            searchAndFavorites()
-            categories()
-        }
-    } else {
-        // Two buttons leave too little room for the search in a narrow screen, so they go below it.
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier.weight(1f).widthIn(min = 280.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = space,
-                content = searchAndFavorites,
-            )
-            FlowRow(horizontalArrangement = space) {
-                categories()
-                NotebookButton("Conexión", onConnection, enabled = connectionEnabled, style = ActionStyle.Quiet)
             }
         }
     }
@@ -405,8 +394,12 @@ private fun ListTools(
 /** A problem shown above the ideas, followed by the button that solves it, if any. */
 @Composable
 private fun ListIssue(message: String, action: @Composable () -> Unit) {
-    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        NotebookText(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = notebookColors.danger)
+    val colors = notebookColors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.dangerSurface).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        NotebookText(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.danger)
         action()
     }
 }

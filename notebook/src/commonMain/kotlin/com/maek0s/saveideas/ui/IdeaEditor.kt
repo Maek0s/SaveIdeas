@@ -1,10 +1,11 @@
 package com.maek0s.saveideas.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -15,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -29,20 +29,29 @@ import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.asDraft
+import com.maek0s.saveideas.domain.withoutEmptySections
 import kotlinx.coroutines.launch
 
-private enum class Confirmation { Discard, Delete, Resend }
+private enum class Confirmation { Discard, Delete }
 
-private enum class Managing { Categories, Projects, NewProject, Connection }
+private enum class Managing { Categories, Projects, NewProject }
+
+/** The options that are open below the title; the others stay closed. */
+private enum class Panel { Project, Categories, Reminder }
+
+/** The categories of an idea in one chip. */
+internal fun categoriesLabel(names: List<String>): String = when (names.size) {
+    0 -> "Categorías"
+    1 -> names.single()
+    else -> "${names.first()} +${names.size - 1}"
+}
 
 /**
- * Whether the editor shows something that is not in [stored]. A [completed] idea has no reminder section, so a
- * reminder left from before it was completed does not count.
+ * Whether the text of the idea is not the one in [stored]. The rest is stored when it changes, so there is nothing
+ * to save nor to lose. Nor does a section with nothing in it count, since it is not stored.
  */
-internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft, completed: Boolean): Boolean =
-    draft.title != stored.title || draft.details != stored.details || draft.projectId != stored.projectId ||
-        draft.categoryIds.toSet() != stored.categoryIds.toSet() ||
-        !completed && (draft.remindAt != stored.remindAt || draft.unfinished != stored.unfinished)
+internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft): Boolean =
+    draft.title != stored.title || withoutEmptySections(draft.details) != withoutEmptySections(stored.details)
 
 /**
  * Editor of one idea.
@@ -54,6 +63,10 @@ internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft, completed: Bool
  *
  * [onComplete] receives the idea as stored and completes it or, if it was already completed, takes it back;
  * the editor closes when it returns true. Null hides the action.
+ *
+ * In a stored idea only the text waits to be saved; the rest is stored as soon as it changes.
+ *
+ * With [development], saving a new idea that is ready ends by offering to send it.
  */
 @Composable
 internal fun IdeaEditor(
@@ -75,7 +88,7 @@ internal fun IdeaEditor(
     overlay: Boolean = false,
     handleBack: NotebookBackHandler = { _, _ -> },
     development: IdeaDevelopment? = null,
-    openConversation: (String) -> Unit = {},
+    sectionTitles: List<String> = emptyList(),
     sync: SyncAccess? = null,
 ) {
     val (busy, error) = state
@@ -87,14 +100,18 @@ internal fun IdeaEditor(
     var categoryIds by rememberSaveable { mutableStateOf(initial.categoryIds) }
     var projectId by rememberSaveable { mutableStateOf(initial.projectId) }
     var remindAt by rememberSaveable { mutableStateOf(initial.remindAt) }
+    // Which delay was chosen here; the reminder itself only keeps its time.
+    var reminderPreset by rememberSaveable { mutableStateOf<ReminderPreset?>(null) }
     var unfinished by rememberSaveable { mutableStateOf(initial.unfinished) }
+    var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    // The idea just stored that is being offered to send.
+    var offered by rememberSaveable { mutableStateOf<String?>(null) }
     var managing by rememberSaveable { mutableStateOf<Managing?>(null) }
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<Confirmation?>(null) }
     val titleFocus = remember { FocusRequester() }
     val editorScroll = rememberScrollState()
-    val confirmationScroll = rememberScrollState()
     val colors = notebookColors
     val availableIds = remember(categories) { categories.mapTo(mutableSetOf(), IdeaCategory::id) }
     val selectedIds = categoryIds.filter(availableIds::contains)
@@ -108,6 +125,20 @@ internal fun IdeaEditor(
     }
     val sending = idea != null && development != null &&
         development.deliveries.collectAsState().value[idea.id] == Delivery.Sending
+
+    fun follow(stored: Idea) {
+        categoryIds = stored.categoryIds
+        projectId = stored.projectId
+        remindAt = stored.remindAt
+        unfinished = stored.unfinished
+    }
+    LaunchedEffect(stored?.categoryIds, stored?.projectId, stored?.remindAt, stored?.unfinished) { stored?.let(::follow) }
+    /** Shows a change that is not of the text with [show] and, in an idea already stored, saves it at once. */
+    fun arrange(show: () -> Unit, change: (Idea) -> Idea) {
+        show()
+        if (stored != null) scope.launch { if (!model.arrange(stored.id, change)) follow(stored) }
+    }
+    fun chooseProject(id: String?) = arrange({ projectId = id }) { it.copy(projectId = id) }
 
     when (managing) {
         Managing.Categories -> {
@@ -124,30 +155,16 @@ internal fun IdeaEditor(
                 onClose = { model.clearError(); managing = null },
                 handleBack = handleBack, overlay = overlay,
                 startCreating = managing == Managing.NewProject,
-                onCreated = { projectId = it.id },
-            )
-            return
-        }
-        Managing.Connection -> if (development != null) {
-            ConnectionScreen(
-                development.settings, development.proposals, sync,
-                onClose = { managing = null },
-                handleBack = handleBack,
+                onCreated = { chooseProject(it.id) },
             )
             return
         }
         null -> Unit
     }
 
-    fun draft() = IdeaDraft(title, details, selectedIds, selectedProjectId, remindAt, unfinished)
+    fun draft() = IdeaDraft(title, withoutEmptySections(details), selectedIds, selectedProjectId, remindAt, unfinished)
     /** Compares with what was opened: a change made elsewhere is not something the user wrote. */
-    fun hasUnsavedChanges(): Boolean {
-        val before = initial.copy(
-            categoryIds = initial.categoryIds.filter(availableIds::contains),
-            projectId = initial.projectId?.takeIf(projectIds::contains),
-        )
-        return unsavedChanges(draft(), before, completed = completion != null)
-    }
+    fun hasUnsavedChanges(): Boolean = unsavedChanges(draft(), initial)
     val close = {
         when {
             busy -> Unit
@@ -156,14 +173,30 @@ internal fun IdeaEditor(
             else -> onClose()
         }
     }
+    fun remind(preset: ReminderPreset?) {
+        reminderPreset = preset
+        val at = preset?.from(currentMillis())
+        arrange({ remindAt = at }) { it.copy(remindAt = at) }
+        if (preset != null) onReminderChosen()
+    }
     fun requireTitle(): Boolean {
         if (title.isNotBlank()) return true
         titleError = true
         titleFocus.requestFocus()
         return false
     }
+    val canSave = stored == null || hasUnsavedChanges()
     val save: () -> Unit = {
-        if (requireTitle()) scope.launch { if (onSave(draft()) != null) onClose() }
+        if (requireTitle()) scope.launch {
+            val new = idea == null
+            val saved = onSave(draft())
+            val connected = development?.settings?.address?.value != null
+            when {
+                saved == null -> Unit
+                offersDevelopment(new, unfinished, connected) -> offered = saved.id
+                else -> onClose()
+            }
+        }
     }
     /** Stores the draft and shows it as stored, so closing has nothing to discard. */
     suspend fun saveInPlace(): Idea? = onSave(draft())?.also { saved ->
@@ -182,199 +215,157 @@ internal fun IdeaEditor(
             if (onComplete(saved)) onClose()
         }
     }
-    fun send(development: IdeaDevelopment, confirmed: Boolean) {
-        if (!requireTitle()) return
-        if (development.settings.address.value == null) {
-            model.clearError()
-            managing = Managing.Connection
-            return
-        }
-        scope.launch {
-            val saved = saveInPlace() ?: return@launch
-            development.send(saved.id, confirmed)
+    val inks = remember(projects, colors) { projectInks(projects, colors) }
+    val chosenInk = Ink(colors.brandText, colors.brandSubtle)
+    val status = @Composable { modifier: Modifier ->
+        if (completion == null) StatusSwitch(unfinished, !busy, modifier) { chosen ->
+            arrange({ unfinished = chosen }) { it.copy(unfinished = chosen) }
         }
     }
-    val heading = when {
-        confirm == Confirmation.Delete -> "¿Eliminar esta idea?"
-        confirm == Confirmation.Discard -> "¿Descartar los cambios?"
-        confirm == Confirmation.Resend -> "¿Enviar de nuevo?"
-        else -> if (idea == null) null else "Editar idea"
+    when (confirm) {
+        Confirmation.Discard -> NotebookDialog(
+            "¿Guardar los cambios?", title.ifBlank { "Idea sin título" }, { confirm = null }, Glyph.Edit, closeButton = true,
+            content = { NotebookText("Si los descartas, perderás lo que has escrito.", color = colors.secondary) },
+        ) {
+            NotebookButton("Descartar", onClose, style = ActionStyle.Destructive)
+            NotebookButton("Guardar", { confirm = null; save() })
+        }
+        Confirmation.Delete -> NotebookDialog(
+            "¿Eliminar esta idea?", title.ifBlank { "Idea sin título" }, { if (!busy) confirm = null }, Glyph.Trash,
+            content = {
+                NotebookText(deletionNotice(signedIn, confirmingAccount, synchronizedBefore), color = colors.secondary)
+                EditorError(error)
+            },
+        ) {
+            NotebookButton("Volver a la idea", { confirm = null }, enabled = !busy, style = ActionStyle.Secondary)
+            NotebookButton(
+                if (busy) "Eliminando…" else "Eliminar idea", { onDelete?.invoke() },
+                enabled = !busy, style = ActionStyle.Destructive,
+            )
+        }
+        null -> Unit
     }
-    val scroll = if (confirm == null) editorScroll else confirmationScroll
+    if (offered != null) {
+        DevelopmentOffer(
+            title,
+            onSend = {
+                offered?.let { development?.send(it) }
+                onClose()
+            },
+            onLater = onClose,
+        )
+    }
     val body: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().padding(if (overlay) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (!overlay && heading != null) {
-                NotebookText(heading, Modifier.padding(bottom = 8.dp).semantics { heading() }, role = TextRole.Page)
+        Column(Modifier.fillMaxWidth().padding(if (overlay) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            NotebookField(
+                value = title,
+                onValueChange = { if (it.length <= 140) { title = it; titleError = false } },
+                label = "Título (obligatorio)",
+                placeholder = "Título",
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                visibleLabel = false,
+                issue = if (titleError) "Escribe un título para guardar la idea." else null,
+                readOnly = busy,
+                underlined = true,
+                textRole = if (overlay) TextRole.Section else TextRole.Page,
+            )
+            LaunchedEffect(focusTitleOnOpen, busy) {
+                if (focusTitleOnOpen && !busy && !titleFocusedOnOpen) {
+                    titleFocusedOnOpen = titleFocus.requestFocus()
+                }
             }
-            if (confirm == null) {
-                NotebookField(
-                    value = title,
-                    onValueChange = { if (it.length <= 140) { title = it; titleError = false } },
-                    label = "Título (obligatorio)",
-                    placeholder = "Título",
-                    modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
-                    visibleLabel = false,
-                    issue = if (titleError) "Escribe un título para guardar la idea." else null,
-                    readOnly = busy,
-                    underlined = true,
-                    textRole = if (overlay) TextRole.Section else TextRole.Page,
-                )
-                LaunchedEffect(focusTitleOnOpen, busy) {
-                    if (focusTitleOnOpen && !busy && !titleFocusedOnOpen) {
-                        titleFocusedOnOpen = titleFocus.requestFocus()
-                    }
-                }
-                DetailsEditor(details, onChange = { details = it }, readOnly = busy, compact = overlay)
+            // Closed, each one takes a word; only the one being changed shows its options.
+            Chips {
+                fun toggle(chosen: Panel) { panel = if (panel == chosen) null else chosen }
+                val project = projects.find { it.id == selectedProjectId }
+                ActionChip(
+                    project?.name ?: "Proyecto", Glyph.Folder, enabled = !busy, ink = inks[selectedProjectId],
+                    open = panel == Panel.Project, description = "Proyecto: ${project?.name ?: "ninguno"}",
+                ) { toggle(Panel.Project) }
+                val names = categories.filter { it.id in selectedIds }.map { it.name }
+                ActionChip(
+                    categoriesLabel(names), Glyph.Tag, enabled = !busy, ink = chosenInk.takeIf { names.isNotEmpty() },
+                    open = panel == Panel.Categories, description = "Categorías: ${names.joinToString().ifEmpty { "ninguna" }}",
+                ) { toggle(Panel.Categories) }
                 if (completion == null) {
-                    EditorCard("Estado") {
-                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CategoryOption("Preparada", !unfinished, multiple = false, enabled = !busy, fill = false) {
-                                unfinished = false
-                            }
-                            CategoryOption("Por terminar", unfinished, multiple = false, enabled = !busy, fill = false) {
-                                unfinished = true
-                            }
-                        }
-                        if (unfinished) {
-                            NotebookText(
-                                "La encontrarás en el filtro «Por terminar» para acabarla o refinarla.",
-                                role = TextRole.Small, color = colors.secondary,
-                            )
-                        }
+                    ActionChip(
+                        reminderLabel(remindAt), Glyph.Bell, enabled = !busy, ink = chosenInk.takeIf { remindAt != null },
+                        open = panel == Panel.Reminder,
+                        description = if (remindAt == null) "Recordar en ${defaultReminder.label}" else "Recordatorio: ${reminderLabel(remindAt)}",
+                    ) {
+                        // The first press is enough for the usual delay; its options open in case it is another.
+                        if (remindAt == null) {
+                            remind(defaultReminder)
+                            panel = Panel.Reminder
+                        } else toggle(Panel.Reminder)
                     }
                 }
-                EditorCard("Organización") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NotebookText("Proyecto", role = TextRole.Action)
-                            Row {
-                                NotebookButton("Nuevo proyecto", {
-                                    model.clearError()
-                                    managing = Managing.NewProject
-                                }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Plus)
-                                if (projects.isNotEmpty()) {
-                                    IconAction(Glyph.Folder, "Administrar proyectos", {
-                                        model.clearError()
-                                        managing = Managing.Projects
-                                    }, enabled = !busy)
-                                }
-                            }
-                        }
-                        FlowRow(
-                            Modifier.selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            CategoryOption("Sin proyecto", selectedProjectId == null, multiple = false, enabled = !busy, fill = false) {
-                                projectId = null
-                            }
+            }
+            AnimatedVisibility(panel != null) {
+                // Keeps its options while it closes.
+                var shown by remember { mutableStateOf(panel) }
+                if (panel != null) shown = panel
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.panel).padding(16.dp)) {
+                    when (shown) {
+                        Panel.Project -> FilterGroup("Proyecto", "Administrar proyectos", !busy, {
+                            model.clearError()
+                            managing = Managing.Projects
+                        }) {
+                            FilterChip("Ninguno", selectedProjectId == null, !busy) { chooseProject(null); panel = null }
                             for (project in projects) {
-                                CategoryOption(project.name, project.id == selectedProjectId, multiple = false, enabled = !busy, fill = false) {
-                                    projectId = project.id
+                                FilterChip(project.name, project.id == selectedProjectId, !busy, dot = inks[project.id]?.text) {
+                                    chooseProject(project.id)
+                                    panel = null
                                 }
                             }
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NotebookText("Categorías", role = TextRole.Action)
-                            NotebookButton("Administrar categorías", {
+                            ActionChip("Nuevo", Glyph.Plus, !busy, ink = Ink(colors.text, colors.well), description = "Nuevo proyecto") {
                                 model.clearError()
-                                managing = Managing.Categories
-                            }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
+                                managing = Managing.NewProject
+                            }
                         }
-                        if (categories.isEmpty()) {
-                            NotebookText("Aún no hay categorías.", role = TextRole.Small, color = colors.secondary)
-                        } else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (category in categories) {
-                                    CategoryOption(category.name, category.id in selectedIds, multiple = true, enabled = !busy) {
-                                        categoryIds = if (category.id in selectedIds) selectedIds - category.id else selectedIds + category.id
-                                    }
+                        Panel.Categories -> FilterGroup("Categorías", "Administrar categorías", !busy, {
+                            model.clearError()
+                            managing = Managing.Categories
+                        }, single = false) {
+                            if (categories.isEmpty()) {
+                                NotebookText("Aún no hay. Créalas con el lápiz.", role = TextRole.Small, color = colors.secondary)
+                            }
+                            for (category in categories) {
+                                val selected = category.id in selectedIds
+                                FilterChip(category.name, selected, !busy, multiple = true) {
+                                    fun toggled(ids: List<String>) = if (selected) ids - category.id else (ids + category.id).distinct()
+                                    arrange({ categoryIds = toggled(selectedIds) }) { it.copy(categoryIds = toggled(it.categoryIds)) }
                                 }
                             }
                         }
-                    }
-                }
-                if (completion == null) {
-                    EditorCard {
-                        ReminderSection(
-                            remindAt = remindAt,
-                            defaultPreset = defaultReminder,
-                            busy = busy,
+                        Panel.Reminder -> ReminderPanel(
+                            reminderPreset, defaultReminder, busy,
                             onChange = { chosen ->
-                                remindAt = chosen
-                                if (chosen != null) onReminderChosen()
+                                remind(chosen)
+                                if (chosen == null) panel = null
                             },
                             onSetDefault = { preset -> scope.launch { model.setDefaultReminder(preset) } },
                         )
+                        null -> Unit
                     }
                 }
-                if (development != null) {
-                    DevelopmentSection(
-                        idea, development, enabled = !busy,
-                        onConnection = {
-                            model.clearError()
-                            managing = Managing.Connection
-                        },
-                        onSend = { send(development, confirmed = false) },
-                        onResend = { if (requireTitle()) confirm = Confirmation.Resend },
-                        openConversation = openConversation,
-                    )
-                }
-                EditorError(error)
-                if (onComplete != null || onDelete != null) {
-                    NotebookDivider()
-                    if (completion != null) NotebookText(completionText(completion))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onComplete != null) {
-                            NotebookButton(
-                                if (completion == null) "Completar idea" else "Volver a ideas", { complete(onComplete) },
-                                style = ActionStyle.Secondary, icon = if (completion == null) Glyph.Check else null,
-                                enabled = !busy && !sending,
-                            )
-                        }
-                        if (onDelete != null) {
-                            NotebookButton(
-                                "Eliminar idea", { confirm = Confirmation.Delete },
-                                style = ActionStyle.Destructive, icon = Glyph.Trash, enabled = !busy,
-                            )
-                        }
-                    }
-                }
-            } else {
-                val deleting = confirm == Confirmation.Delete
-                val resending = confirm == Confirmation.Resend
-                NotebookText(
-                    when {
-                        deleting -> deletionNotice(signedIn, confirmingAccount, synchronizedBefore)
-                        resending -> "Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
-                        else -> "Perderás los cambios que todavía no has guardado."
-                    },
-                    color = colors.secondary,
-                )
-                EditorError(error)
+            }
+            DetailsEditor(details, onChange = { details = it }, sectionTitles, readOnly = busy, compact = overlay)
+            if (confirm == null) EditorError(error)
+            if (offered == null && (onComplete != null || onDelete != null)) {
+                if (completion != null) NotebookText(completionText(completion))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NotebookButton("Volver a la idea", { confirm = null }, enabled = !busy, style = ActionStyle.Secondary)
-                    if (resending) {
-                        NotebookButton("Enviar de nuevo", {
-                            confirm = null
-                            development?.let { send(it, confirmed = true) }
-                        }, enabled = !busy)
-                    } else {
+                    if (onComplete != null) {
                         NotebookButton(
-                            if (!deleting) "Descartar cambios" else if (busy) "Eliminando…" else "Eliminar idea",
-                            { if (deleting) onDelete?.invoke() else onClose() },
-                            enabled = !busy,
-                            style = ActionStyle.Destructive,
+                            if (completion == null) "Completar idea" else "Volver a ideas", { complete(onComplete) },
+                            style = ActionStyle.Secondary, icon = if (completion == null) Glyph.Check else null,
+                            enabled = !busy && !sending,
+                        )
+                    }
+                    if (onDelete != null) {
+                        NotebookButton(
+                            "Eliminar idea", { confirm = Confirmation.Delete },
+                            style = ActionStyle.Destructive, icon = Glyph.Trash, enabled = !busy,
                         )
                     }
                 }
@@ -382,47 +373,56 @@ internal fun IdeaEditor(
         }
     }
     if (overlay) {
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(20.dp)
         Dialog(onDismissRequest = close, properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
             Column(
                 Modifier.padding(12.dp).widthIn(max = 590.dp).fillMaxWidth().imePadding()
-                    .clip(shape).background(colors.panel).border(1.dp, colors.line, shape)
-                    .verticalScroll(scroll),
+                    .clip(shape).background(colors.canvas).border(1.dp, colors.line, shape)
+                    .verticalScroll(editorScroll),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (heading == null) Spacer(Modifier.weight(1f))
-                    else NotebookText(heading, Modifier.weight(1f).semantics { heading() }, role = TextRole.Brand)
+                    Box(Modifier.weight(1f)) { status(Modifier) }
                     IconAction(Glyph.Close, "Cerrar editor", close, enabled = !busy)
                 }
-                NotebookDivider()
                 body()
-                if (confirm == null) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
-                        NotebookButton(if (busy) "Guardando…" else "Guardar idea", save, enabled = !busy)
-                    }
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+                    NotebookButton(if (busy) "Guardando…" else "Guardar idea", save, enabled = !busy)
                 }
             }
         }
     } else {
         handleBack(true, close)
-        NotebookScreen(back = close, backEnabled = !busy, background = colors.panel, action = {
-            if (confirm == null) {
-                NotebookButton(if (busy) "Guardando…" else "Guardar", save, enabled = !busy)
+        NotebookScreen(back = close, backEnabled = !busy, maxWidth = 680.dp, action = {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { status(Modifier) }
+            if (canSave) {
+                NotebookButton(if (busy) "Guardando…" else "Guardar", save, Modifier.clip(CircleShape), enabled = !busy)
             }
         }) {
             Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(scroll)) { body() }
+                Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(editorScroll)) { body() }
             }
         }
     }
 }
 
 @Composable
-private fun EditorError(error: String?) {
+internal fun EditorError(error: String?) {
     if (error != null) {
         NotebookText(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = notebookColors.danger)
     }
+}
+
+/** Whether the idea is ready, as one button that changes it: there are only two answers. */
+@Composable
+private fun StatusSwitch(unfinished: Boolean, enabled: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+    val colors = notebookColors
+    ActionChip(
+        if (unfinished) "Por terminar" else "Preparada", if (unfinished) Glyph.Edit else Glyph.Check, enabled,
+        modifier.heightIn(min = 48.dp),
+        ink = if (unfinished) colors.unfinished else null,
+        description = if (unfinished) "Estado: por terminar. Cambiar a preparada" else "Estado: preparada. Cambiar a por terminar",
+    ) { onChange(!unfinished) }
 }

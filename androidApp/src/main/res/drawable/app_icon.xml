@@ -1,0 +1,4 @@
+<!-- Before Android 8 an icon brings its own shape. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/notebook_icon" />
+</layer-list>

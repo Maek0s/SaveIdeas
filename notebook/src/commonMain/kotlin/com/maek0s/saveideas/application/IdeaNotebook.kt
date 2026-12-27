@@ -3,6 +3,7 @@ package com.maek0s.saveideas.application
 import com.maek0s.saveideas.application.sync.RemovalLog
 import com.maek0s.saveideas.application.sync.SyncKey
 import com.maek0s.saveideas.application.sync.syncKeys
+import com.maek0s.saveideas.domain.Appearance
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaCompletion
@@ -13,6 +14,7 @@ import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.categoryName
 import com.maek0s.saveideas.domain.projectName
+import com.maek0s.saveideas.domain.sectionTitle
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -176,8 +178,41 @@ class IdeaNotebook(
         contents.copy(ideas = contents.ideas.map { if (it.id == id) it.copy(unconfirmedSendAt = startedAt) else it })
     }
 
+    /**
+     * Changes what surrounds the text of an idea: its categories, project, reminder and state. It does not count as
+     * an edit. A completed idea has neither reminder nor state, so those stay as they are.
+     */
+    internal suspend fun arrange(id: String, change: (Idea) -> Idea): NotebookContents = updateIfChanged { contents ->
+        contents.copy(
+            ideas = contents.ideas.map { idea ->
+                if (idea.id != id) return@map idea
+                val changed = change(idea).withKnownReferences(contents)
+                val arranged = idea.copy(categoryIds = changed.categoryIds, projectId = changed.projectId)
+                if (idea.completion != null) arranged
+                else arranged.copy(remindAt = changed.remindAt, unfinished = changed.unfinished)
+            },
+        )
+    }
+
     suspend fun setDefaultReminder(preset: ReminderPreset): NotebookContents = update { contents ->
         contents.copy(settings = contents.settings.copy(defaultReminder = preset))
+    }
+
+    suspend fun setAppearance(appearance: Appearance): NotebookContents = update { contents ->
+        contents.copy(settings = contents.settings.copy(appearance = appearance))
+    }
+
+    suspend fun addSectionTitle(input: String): NotebookContents = updateSectionTitles { it + sectionTitle(input, it) }
+
+    suspend fun renameSectionTitle(title: String, input: String): NotebookContents = updateSectionTitles { titles ->
+        val name = sectionTitle(input, titles - title)
+        titles.map { if (it == title) name else it }
+    }
+
+    suspend fun removeSectionTitle(title: String): NotebookContents = updateSectionTitles { it - title }
+
+    private suspend fun updateSectionTitles(change: (List<String>) -> List<String>) = update { contents ->
+        contents.copy(settings = contents.settings.copy(sectionTitles = change(contents.settings.sectionTitles)))
     }
 
     suspend fun toggleFavorite(id: String) = update { contents ->

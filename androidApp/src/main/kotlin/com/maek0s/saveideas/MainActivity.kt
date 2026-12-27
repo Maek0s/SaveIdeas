@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
                 openConversation = ::openConversation,
                 sync = app.sync.collectAsState().value,
                 pullToSync = true,
+                onDark = ::styleSystemBars,
             )
         }
     }

@@ -29,10 +29,8 @@ internal fun rememberOpenedIdea(ideas: List<Idea>): MutableState<Idea?> {
 }
 
 /**
- * Takes from [stored] what the editor does not write, such as a send, so that it is not lost if the idea is
- * deleted elsewhere. What the editor writes stays as it was opened, to know what has changed since.
+ * Takes from [stored] what is not written in the editor, such as a send or its project, so that it is not lost if the
+ * idea is deleted elsewhere. The text stays as it was opened, to know what has changed since.
  */
-internal fun Idea.following(stored: Idea?): Idea = if (stored?.id != id) this else stored.copy(
-    title = title, details = details, categoryIds = categoryIds, projectId = projectId, remindAt = remindAt,
-    unfinished = unfinished,
-)
+internal fun Idea.following(stored: Idea?): Idea =
+    if (stored?.id != id) this else stored.copy(title = title, details = details)

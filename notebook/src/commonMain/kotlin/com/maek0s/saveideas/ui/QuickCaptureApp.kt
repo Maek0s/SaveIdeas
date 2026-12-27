@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.domain.Appearance
 import com.maek0s.saveideas.domain.ReminderPreset
 
 /** Editor shown over the home screen from the Android widget; it can pick or create a project too. */
@@ -25,8 +26,8 @@ fun NewIdeaApp(
     handleBack: NotebookBackHandler,
     onReminderChosen: () -> Unit = {},
     development: IdeaDevelopment? = null,
-    openConversation: (String) -> Unit = {},
     sync: SyncAccess? = null,
+    onDark: (Boolean) -> Unit = {},
 ) {
     IdeaCreationApp(
         notebook, onFinish,
@@ -35,8 +36,8 @@ fun NewIdeaApp(
         initialProjectId = projectId,
         handleBack = handleBack,
         development = development,
-        openConversation = openConversation,
         sync = sync,
+        onDark = onDark,
     )
 }
 
@@ -50,8 +51,8 @@ private fun IdeaCreationApp(
     handleBack: NotebookBackHandler = { _, _ -> },
     onReminderChosen: () -> Unit = {},
     development: IdeaDevelopment? = null,
-    openConversation: (String) -> Unit = {},
     sync: SyncAccess? = null,
+    onDark: (Boolean) -> Unit = {},
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
@@ -62,7 +63,7 @@ private fun IdeaCreationApp(
         if (notebook.contents.value == null) model.load()
     }
 
-    NotebookTheme {
+    NotebookTheme(contents?.settings?.appearance ?: Appearance.System, onDark) {
         IdeaEditor(
             opened = opened,
             stored = contents?.ideas?.find { it.id == opened?.id },
@@ -81,7 +82,7 @@ private fun IdeaCreationApp(
             overlay = overlay,
             handleBack = handleBack,
             development = development,
-            openConversation = openConversation,
+            sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
             sync = sync,
         )
     }

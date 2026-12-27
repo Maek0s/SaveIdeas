@@ -15,17 +15,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
-internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell }
+internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell, Filter, Settings, Forward, Link, Tag, Note, Sections, Bullets, Checkbox, Send, Clock, Contrast }
 
 @Composable
 internal fun NotebookLogo() {
     val colors = notebookColors
     Box(
-        Modifier.size(32.dp).clip(RoundedCornerShape(7.dp)).background(colors.brand),
+        Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.brand),
         contentAlignment = Alignment.Center,
     ) {
         Mark(Glyph.Brand, colors.onBrand, Modifier.size(22.dp))
@@ -51,6 +53,10 @@ internal fun Mark(
                     line(9f, 4f, 9f, 20f)
                     line(12.5f, 9f, 15.5f, 9f)
                     line(12.5f, 13f, 15.5f, 13f)
+                }
+                Glyph.Contrast -> {
+                    drawCircle(color, 8f, Offset(12f, 12f), style = stroke)
+                    drawArc(color, -90f, 180f, useCenter = true, Offset(4f, 4f), Size(16f, 16f))
                 }
                 Glyph.Star -> {
                     val shape = Path().apply {
@@ -138,6 +144,88 @@ internal fun Mark(
                         color, style = stroke,
                     )
                     line(10f, 20.5f, 14f, 20.5f)
+                }
+                Glyph.Filter -> {
+                    line(4f, 7f, 20f, 7f)
+                    line(7f, 12.5f, 17f, 12.5f)
+                    line(10f, 18f, 14f, 18f)
+                }
+                Glyph.Settings -> {
+                    drawCircle(color, 6f, Offset(12f, 12f), style = stroke)
+                    drawCircle(color, 2.2f, Offset(12f, 12f), style = stroke)
+                    repeat(8) { tooth ->
+                        rotate(tooth * 45f, Offset(12f, 12f)) {
+                            drawLine(color, Offset(12f, 6f), Offset(12f, 3.2f), 2.6f, StrokeCap.Round)
+                        }
+                    }
+                }
+                Glyph.Tag -> {
+                    drawPath(
+                        Path().apply {
+                            moveTo(4f, 4f)
+                            lineTo(12f, 4f)
+                            lineTo(20.5f, 12.5f)
+                            lineTo(12.5f, 20.5f)
+                            lineTo(4f, 12f)
+                            close()
+                        },
+                        color, style = stroke,
+                    )
+                    drawCircle(color, 1.3f, Offset(8.5f, 8.5f))
+                }
+                Glyph.Note -> {
+                    line(5f, 6f, 19f, 6f)
+                    line(5f, 10f, 19f, 10f)
+                    line(5f, 14f, 19f, 14f)
+                    line(5f, 18f, 13f, 18f)
+                }
+                Glyph.Sections -> for (top in listOf(4f, 13.5f)) {
+                    drawRoundRect(color, Offset(4f, top), Size(16f, 6.5f), CornerRadius(2f), style = stroke)
+                }
+                Glyph.Bullets -> for (y in listOf(6f, 12f, 18f)) {
+                    drawCircle(color, 1.4f, Offset(5f, y))
+                    line(10f, y, 20f, y)
+                }
+                Glyph.Checkbox -> {
+                    drawRoundRect(color, Offset(4.5f, 4.5f), Size(15f, 15f), CornerRadius(3f), style = stroke)
+                    line(8.5f, 12f, 11f, 14.5f)
+                    line(11f, 14.5f, 15.5f, 9.5f)
+                }
+                Glyph.Send -> {
+                    drawPath(
+                        Path().apply {
+                            moveTo(3.5f, 11f)
+                            lineTo(20.5f, 3.5f)
+                            lineTo(14.5f, 20.5f)
+                            lineTo(11f, 13.5f)
+                            close()
+                        },
+                        color, style = if (filled) Fill else stroke,
+                    )
+                    if (!filled) line(11f, 13.5f, 20.5f, 3.5f)
+                }
+                Glyph.Clock -> {
+                    drawCircle(color, 8.5f, Offset(12f, 12f), style = stroke)
+                    line(12f, 7f, 12f, 12f)
+                    line(12f, 12f, 15.5f, 14f)
+                }
+                Glyph.Forward -> {
+                    line(10f, 7f, 15f, 12f)
+                    line(10f, 17f, 15f, 12f)
+                }
+                Glyph.Link -> {
+                    line(9f, 12f, 15f, 12f)
+                    for (side in listOf(0f, 180f)) rotate(side, Offset(12f, 12f)) {
+                        drawPath(
+                            Path().apply {
+                                moveTo(10f, 7.5f)
+                                lineTo(7.5f, 7.5f)
+                                cubicTo(1.5f, 7.5f, 1.5f, 16.5f, 7.5f, 16.5f)
+                                lineTo(10f, 16.5f)
+                            },
+                            color, style = stroke,
+                        )
+                    }
                 }
             }
         }

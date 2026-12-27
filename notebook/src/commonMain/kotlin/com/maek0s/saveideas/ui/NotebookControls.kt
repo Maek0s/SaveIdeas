@@ -37,6 +37,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
+/** Buttons, fields and options share their corners. */
+internal val ControlShape = RoundedCornerShape(12.dp)
+
 internal enum class ActionStyle { Primary, Secondary, Destructive, Quiet }
 
 /** What a [NotebookField] holds, which decides its keyboard and whether it is hidden. */
@@ -56,7 +59,7 @@ internal fun NotebookButton(
     val focused by interactions.collectIsFocusedAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val shape = RoundedCornerShape(5.dp)
+    val shape = ControlShape
     val background = when {
         !enabled -> colors.well
         style == ActionStyle.Primary -> when {
@@ -88,7 +91,7 @@ internal fun NotebookButton(
             .then(if (outline == Color.Transparent) Modifier else Modifier.border(if (focused) 2.dp else 1.dp, outline, shape))
             .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -108,13 +111,15 @@ internal fun IconAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     checked: Boolean? = null,
+    tint: Color? = null,
+    filled: Boolean = checked == true,
 ) {
     val colors = notebookColors
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val shape = RoundedCornerShape(5.dp)
+    val shape = ControlShape
     val interaction = if (checked == null) {
         Modifier.clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
     } else {
@@ -126,7 +131,6 @@ internal fun IconAction(
             .background(when {
                 pressed -> colors.press
                 hovered -> colors.hover
-                checked == true -> colors.brandSubtle
                 else -> Color.Transparent
             })
             .then(if (focused) Modifier.border(2.dp, colors.focus, shape) else Modifier)
@@ -135,8 +139,8 @@ internal fun IconAction(
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        val tint = if (checked == true && enabled) colors.brandText else colors.secondary
-        Mark(icon, tint, filled = checked == true)
+        val color = if (checked == true && enabled) colors.brandText else tint ?: colors.secondary
+        Mark(icon, color, filled = filled)
     }
 }
 
@@ -158,14 +162,16 @@ internal fun NotebookField(
     underlined: Boolean = false,
     textRole: TextRole = TextRole.Body,
     kind: FieldKind = FieldKind.Text,
+    framed: Boolean = true,
 ) {
     val colors = notebookColors
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(5.dp)
+    val shape = ControlShape
     val outline = when {
         issue != null -> colors.danger
         focused -> colors.focus
-        else -> colors.fieldLine
+        framed -> colors.fieldLine
+        else -> Color.Transparent
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -1,6 +1,7 @@
 package com.maek0s.saveideas.infrastructure
 
 import com.maek0s.saveideas.application.IdeaRepository
+import com.maek0s.saveideas.domain.Appearance
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaProject
@@ -14,7 +15,10 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-private const val CURRENT_SCHEMA = 6
+private const val CURRENT_SCHEMA = 7
+
+/** The format of a notebook without section titles nor a chosen appearance. */
+private const val UNFINISHED_SCHEMA = 6
 
 /** The format of a notebook without unfinished ideas, which versions before them can still open. */
 private const val BASE_SCHEMA = 5
@@ -40,7 +44,11 @@ class JsonIdeaRepository(
 }
 
 internal fun encodeNotebook(contents: NotebookContents): String {
-    val schema = if (contents.ideas.any { it.unfinished }) CURRENT_SCHEMA else BASE_SCHEMA
+    val schema = when {
+        contents.settings.sectionTitles.isNotEmpty() || contents.settings.appearance != Appearance.System -> CURRENT_SCHEMA
+        contents.ideas.any { it.unfinished } -> UNFINISHED_SCHEMA
+        else -> BASE_SCHEMA
+    }
     return json.encodeToString(StoredNotebook(schema, contents.ideas, contents.categories, contents.projects, contents.settings))
 }
 

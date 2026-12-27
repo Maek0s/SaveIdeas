@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -13,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.maek0s.saveideas.domain.Appearance
+import com.maek0s.saveideas.domain.IdeaProject
 
 internal data class NotebookColors(
     val canvas: Color,
@@ -33,64 +36,126 @@ internal data class NotebookColors(
     val press: Color,
     val danger: Color,
     val dangerSurface: Color,
+    /** The idea is not ready yet. */
+    val unfinished: Ink,
+    /** The idea is being developed. */
+    val development: Ink,
+    /** One for each project; [inkIndexes] shares them out. None looks like [unfinished] or [development]. */
+    val inks: List<Ink>,
 )
 
-private val Day = NotebookColors(
-    canvas = Color(0xFFF4F6F9),
+/** A text and the surface it is written on. */
+internal data class Ink(val text: Color, val surface: Color)
+
+// Plain grays, so that the only colors are the ones that say something: the project, the state and what can be done.
+internal val Day = NotebookColors(
+    canvas = Color(0xFFF3F3F4),
     panel = Color(0xFFFFFFFF),
-    well = Color(0xFFF0F3F8),
-    line = Color(0xFFDFE5ED),
-    fieldLine = Color(0xFF8995A7),
-    text = Color(0xFF182234),
-    secondary = Color(0xFF4D5C71),
-    brand = Color(0xFF234CB5),
-    brandHover = Color(0xFF1E429F),
-    brandPress = Color(0xFF193887),
-    onBrand = Color.White,
-    brandSubtle = Color(0xFFE7EEFC),
-    brandText = Color(0xFF2347A4),
-    focus = Color(0xFF2D58C8),
-    hover = Color(0xFFF0F4FA),
-    press = Color(0xFFE2E9F5),
-    danger = Color(0xFF9C2439),
-    dangerSurface = Color(0xFFFBECEF),
+    well = Color(0xFFEFEFF1),
+    line = Color(0xFFDCDCDF),
+    fieldLine = Color(0xFF85868C),
+    text = Color(0xFF1C1D20),
+    secondary = Color(0xFF55575E),
+    brand = Color(0xFF26272B),
+    brandHover = Color(0xFF3A3B40),
+    brandPress = Color(0xFF111214),
+    onBrand = Color(0xFFFFFFFF),
+    brandSubtle = Color(0xFFE3E3E7),
+    brandText = Color(0xFF26272B),
+    focus = Color(0xFF26272B),
+    hover = Color(0xFFF7F7F8),
+    press = Color(0xFFE6E6E9),
+    danger = Color(0xFFA32A1E),
+    dangerSurface = Color(0xFFFBEAE7),
+    unfinished = Ink(Color(0xFF6B4A00), Color(0xFFFBE7B2)),
+    development = Ink(Color(0xFF1B5080), Color(0xFFD9E9F9)),
+    inks = listOf(
+        Ink(Color(0xFF8F3B1B), Color(0xFFF9D5C6)),
+        Ink(Color(0xFF5A3FA0), Color(0xFFDDD3F8)),
+        Ink(Color(0xFF8A2A56), Color(0xFFF8CFE0)),
+        Ink(Color(0xFF3F5A12), Color(0xFFD9E8B4)),
+        Ink(Color(0xFF0D564D), Color(0xFFB5E3DB)),
+        Ink(Color(0xFF654A35), Color(0xFFE8D8CB)),
+        Ink(Color(0xFF7A2E8A), Color(0xFFF0D3F6)),
+    ),
 )
 
-private val Night = NotebookColors(
-    canvas = Color(0xFF121925),
-    panel = Color(0xFF1A2434),
-    well = Color(0xFF202C40),
-    line = Color(0xFF354255),
-    fieldLine = Color(0xFF8293AB),
-    text = Color(0xFFF0F4FA),
-    secondary = Color(0xFFB6C2D3),
-    brand = Color(0xFF9DB9FF),
-    brandHover = Color(0xFFB2C7FF),
-    brandPress = Color(0xFF8BAAFF),
-    onBrand = Color(0xFF14264D),
-    brandSubtle = Color(0xFF293C64),
-    brandText = Color(0xFFC0D2FF),
-    focus = Color(0xFFA8C1FF),
-    hover = Color(0xFF25334A),
-    press = Color(0xFF31425E),
-    danger = Color(0xFFFFADB8),
-    dangerSurface = Color(0xFF472630),
+internal val Night = NotebookColors(
+    canvas = Color(0xFF17181A),
+    panel = Color(0xFF232427),
+    well = Color(0xFF303135),
+    line = Color(0xFF3B3C41),
+    fieldLine = Color(0xFF8B8D94),
+    text = Color(0xFFF0F0F2),
+    secondary = Color(0xFFB5B7BD),
+    brand = Color(0xFFE9E9EC),
+    brandHover = Color(0xFFFFFFFF),
+    brandPress = Color(0xFFCFCFD4),
+    onBrand = Color(0xFF1B1C1E),
+    brandSubtle = Color(0xFF3B3C42),
+    brandText = Color(0xFFF0F0F2),
+    focus = Color(0xFFF0F0F2),
+    hover = Color(0xFF2A2B2F),
+    press = Color(0xFF36373C),
+    danger = Color(0xFFFFB0A6),
+    dangerSurface = Color(0xFF4A2825),
+    unfinished = Ink(Color(0xFFF2D489), Color(0xFF453A1E)),
+    development = Ink(Color(0xFFA6CFF5), Color(0xFF233C54)),
+    inks = listOf(
+        Ink(Color(0xFFFFB79D), Color(0xFF573426)),
+        Ink(Color(0xFFD0BDFF), Color(0xFF43386C)),
+        Ink(Color(0xFFFFB3D0), Color(0xFF592E45)),
+        Ink(Color(0xFFC6DE93), Color(0xFF3B4824)),
+        Ink(Color(0xFF8ADFD1), Color(0xFF1D4C45)),
+        Ink(Color(0xFFDEC7B4), Color(0xFF4A3D33)),
+        Ink(Color(0xFFEBB5F5), Color(0xFF522F5A)),
+    ),
 )
+
+/**
+ * The color of each project of [ids], out of [count]. It depends only on the projects there are, so every device
+ * shows the same one, and none is repeated while there are free colors.
+ */
+internal fun inkIndexes(ids: List<String>, count: Int): Map<String, Int> {
+    val free = MutableList(count) { true }
+    return ids.sorted().associateWith { id ->
+        if (free.none { it }) free.fill(true)
+        var index = id.hashCode().mod(count)
+        while (!free[index]) index = (index + 1) % count
+        free[index] = false
+        index
+    }
+}
+
+/** The color of each project by its id. */
+internal fun projectInks(projects: List<IdeaProject>, colors: NotebookColors): Map<String, Ink> =
+    inkIndexes(projects.map(IdeaProject::id), colors.inks.size).mapValues { colors.inks[it.value] }
 
 private val LocalColors = staticCompositionLocalOf { Day }
 internal val notebookColors: NotebookColors
     @Composable get() = LocalColors.current
 
 @Composable
-internal fun NotebookTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalColors provides if (isSystemInDarkTheme()) Night else Day, content = content)
+internal fun NotebookTheme(
+    appearance: Appearance = Appearance.System,
+    /** Receives whether the app is dark, for what is drawn by the system around it. */
+    onDark: (Boolean) -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    val dark = when (appearance) {
+        Appearance.System -> isSystemInDarkTheme()
+        Appearance.Light -> false
+        Appearance.Dark -> true
+    }
+    LaunchedEffect(dark) { onDark(dark) }
+    CompositionLocalProvider(LocalColors provides if (dark) Night else Day, content = content)
 }
 
 internal enum class TextRole(size: Int, line: Int, weight: FontWeight) {
     Page(32, 40, FontWeight.Bold),
-    Section(22, 29, FontWeight.SemiBold),
-    Card(18, 25, FontWeight.SemiBold),
-    Brand(18, 24, FontWeight.Bold),
+    Section(24, 31, FontWeight.Bold),
+    Card(17, 23, FontWeight.SemiBold),
+    Brand(19, 25, FontWeight.Bold),
     Action(14, 20, FontWeight.SemiBold),
     Body(16, 24, FontWeight.Normal),
     Small(14, 21, FontWeight.Normal),

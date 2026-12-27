@@ -63,7 +63,7 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val file = directory / "notebook.json"
-        val original = """{"schema":7,"ideas":[]}"""
+        val original = """{"schema":8,"ideas":[]}"""
         disk.createDirectories(directory)
         disk.write(file) { writeUtf8(original) }
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk))
@@ -602,8 +602,7 @@ private suspend fun IdeaNotebook.editElsewhere(id: String, change: (Idea) -> Ide
         .ideas.first { it.id == id }
 
 /** Repository without I/O dispatching, so virtual time in runTest controls everything. */
-internal class MemoryRepository : IdeaRepository {
-    private var stored = NotebookContents()
+internal class MemoryRepository(private var stored: NotebookContents = NotebookContents()) : IdeaRepository {
     override suspend fun load() = stored
     override suspend fun replace(contents: NotebookContents) { stored = contents }
 }

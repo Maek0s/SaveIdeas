@@ -37,6 +37,38 @@ class UnfinishedIdeaTest {
     }
 
     @Test
+    fun theStateChangesOnItsOwnWithoutCountingAsAnEdit() = runTest {
+        var now = 10L
+        val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk)) { now }
+        val idea = notebook.save(IdeaDraft("Luz", "Detalle"), null).idea
+        now = 20L
+        assertEquals(idea.copy(unfinished = true), notebook.arrange(idea.id) { it.copy(unfinished = true) }.ideas.single())
+        // What an editor that was already open saves later does not undo it.
+        assertTrue(notebook.save(IdeaDraft("Luz de otoño", "Detalle"), idea.id, idea).idea.unfinished)
+
+        notebook.complete(idea.id)
+        assertFalse(notebook.arrange(idea.id) { it.copy(unfinished = true) }.ideas.single().unfinished)
+        assertEquals(1, notebook.arrange("otra") { it.copy(unfinished = true) }.ideas.size)
+    }
+
+    @Test
+    fun whatSurroundsTheTextChangesWithoutCountingAsAnEdit() = runTest {
+        val notebook = notebook()
+        val project = notebook.createProject("Cine").id
+        val category = notebook.createCategory("Rodaje").id
+        val idea = notebook.save(IdeaDraft("Luz", "Detalle"), null).idea
+        val arranged = notebook.arrange(idea.id) {
+            it.copy(title = "Otra", projectId = project, categoryIds = listOf(category, "borrada"), remindAt = 50L, updatedAt = 40L)
+        }.ideas.single()
+        assertEquals(idea.copy(projectId = project, categoryIds = listOf(category), remindAt = 50L), arranged)
+        // A completed idea can still be put in order, but it has no reminder.
+        notebook.complete(idea.id)
+        val completed = notebook.arrange(idea.id) { it.copy(projectId = null, remindAt = 60L) }.ideas.single()
+        assertEquals(null, completed.projectId)
+        assertEquals(null, completed.remindAt)
+    }
+
+    @Test
     fun completingFinishesTheIdea() = runTest {
         val notebook = notebook()
         val id = notebook.save(IdeaDraft("Luz", "", unfinished = true), null).idea.id

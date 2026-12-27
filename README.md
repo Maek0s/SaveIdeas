@@ -4,11 +4,11 @@
 
 # SaveIdeas
 
-[![Última versión](https://img.shields.io/github/v/release/Maek0s/SaveIdeas?style=flat-square&label=release&color=234CB5&logo=github)](https://github.com/Maek0s/SaveIdeas/releases/latest)
+[![Última versión](https://img.shields.io/github/v/release/Maek0s/SaveIdeas?style=flat-square&label=release&color=26272B&logo=github)](https://github.com/Maek0s/SaveIdeas/releases/latest)
 [![Kotlin 2.3.0](https://img.shields.io/badge/Kotlin-2.3.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Compose Multiplatform 1.10.3](https://img.shields.io/badge/Compose%20Multiplatform-1.10.3-3957B5?style=flat-square&logo=jetpackcompose&logoColor=white)](https://kotlinlang.org/docs/multiplatform/compose-multiplatform.html)
 [![Android APK](https://img.shields.io/badge/Android-APK-236649?style=flat-square&logo=android&logoColor=white)](#descargar)
-[![Windows x64 MSI](https://img.shields.io/badge/Windows%20x64-MSI-234CB5?style=flat-square)](#descargar)
+[![Windows x64 MSI](https://img.shields.io/badge/Windows%20x64-MSI-26272B?style=flat-square)](#descargar)
 
 SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece y retómala después con sus detalles, sus categorías y el contexto que necesitas para desarrollarla.
 
@@ -31,15 +31,17 @@ macOS sigue previsto para una fase posterior.
 ## Tu cuaderno
 
 - **Captura.** Pulsa **Nueva idea** y escribe un título. Puedes añadir detalles y marcar varias categorías en el mismo editor.
-- **Estructura.** Escribe los detalles como una nota o divídelos en **Secciones** (Concepto, Stack tecnológico, Ideas de funcionalidades o las que quieras). Con **• Lista** y **☐ Casilla** creas listas, que continúan al pulsar Intro.
-- **Déjala a medias.** Marca una idea como **Por terminar** y recupérala con el filtro del mismo nombre cuando quieras acabarla o refinarla.
-- **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, y pulsa **Proyectos** en el cuaderno para ver solo sus ideas. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
-- **Recuérdala más tarde.** En el editor o el widget, pulsa **Recordar en…** para recibir un aviso con el plazo por defecto (1 día al empezar). Con **Otro plazo** eliges entre 30 minutos y 1 mes, y puedes guardar el plazo elegido como nuevo valor por defecto. En Android el aviso llega aunque la app esté cerrada; en Windows, mientras SaveIdeas está abierto.
-- **Organiza.** Desde **Administrar categorías** puedes crear, renombrar y eliminar categorías reutilizables. Al eliminar una, SaveIdeas retira esa asignación de las ideas asociadas.
-- **Encuentra.** Busca por título o contenido, usa **Categorías** para filtrar y marca con una estrella las ideas que quieras tener a mano.
+- **Estructura.** Escribe los detalles como una nota o divídelos en **Secciones** con los dos iconos que hay bajo el texto. Tú pones el título de cada sección; si repites algunos, guárdalos en **Ajustes → Secciones sugeridas** y los tendrás a un toque. Con los iconos de lista y de casilla creas listas, que continúan al pulsar Intro.
+- **Déjala a medias.** Pulsa **Preparada**, arriba en el editor, para cambiar la idea a **Por terminar** y recupérala con el filtro del mismo nombre cuando quieras acabarla o refinarla.
+- **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, y filtra por él en el cuaderno para ver solo sus ideas. Cada proyecto tiene su color, que asoma como una pestaña sobre sus ideas. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
+- **Recuérdala más tarde.** En el editor o el widget, pulsa **Recordar** para recibir un aviso con el plazo por defecto (1 día al empezar). Al pulsarlo se despliegan los demás plazos, de 30 minutos a 1 mes, y puedes usar siempre el que elijas. En Android el aviso llega aunque la app esté cerrada; en Windows, mientras SaveIdeas está abierto.
+- **Organiza.** Abre los filtros y pulsa el lápiz de **Categoría** o de **Proyecto** para crear, renombrar y eliminar. Al eliminar una categoría, SaveIdeas retira esa asignación de las ideas asociadas.
+- **Guarda solo lo que escribes.** En una idea ya guardada, **Guardar** aparece cuando cambias el título o el texto. El estado, el proyecto, las categorías y el recordatorio se guardan al tocarlos.
+- **Clara u oscura.** En **Ajustes → Apariencia** eliges cómo se ve la app, o dejas que cambie con el sistema.
+- **Encuentra.** Busca por título o contenido y marca con una estrella las ideas que quieras tener a mano. El botón de filtros, junto al buscador, reúne favoritas, por terminar, proyecto y categoría.
 - **Completa.** Abre una idea terminada y pulsa **Completar idea**: se quita su recordatorio y pasa a **Completadas**, al final de la lista. Para recuperarla, ábrela y pulsa **Volver a ideas**. Funciona en Android y Windows.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir, elegir o crear su proyecto y guardar directamente en el cuaderno.
-- **Envía a desarrollo.** En Android, pulsa **Enviar a desarrollo** en una idea para que Claude empiece a trabajar en ella en la nube. Después, la lista la marca como **En desarrollo** y **Ver en Claude** abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Conexión**.
+- **Envía a desarrollo.** En Android, al guardar una idea nueva que esté **Preparada** puedes enviarla para que Claude empiece a trabajar en ella en la nube, o dejarlo para más tarde y pulsar el avión de papel de la lista. Después, la lista la marca como **En desarrollo** y ese mismo botón lleva a **Ver en Claude**, que abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Ajustes → Conexión**.
 - **Se completan solas.** En Android, las ideas enviadas a desarrollo pueden pasar a **Completadas** cuando aceptas sus cambios en GitHub. Es opcional y [se configura una vez](#completar-ideas-desde-github).
 
 ## Completar ideas desde GitHub
@@ -49,12 +51,12 @@ Solo ocurre en Android. Mientras tengas alguna idea enviada sin completar, SaveI
 Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
 
 1. En GitHub, abre **Settings → Developer settings → Personal access tokens → Fine-grained tokens** y crea un [token de acceso detallado](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). Elige **All repositories** y un único permiso: **Pull requests**, de lectura. GitHub añade **Metadata**, también de lectura.
-2. En SaveIdeas, abre una idea, pulsa **Conexión** y pega el token en **GitHub (opcional)**.
+2. En SaveIdeas, abre **Ajustes → Conexión** y pega el token en **GitHub (opcional)**.
 3. En las instrucciones de tu tarea de Claude, añade esta norma: «En la descripción de cada propuesta de cambios, escribe `[idea:<ID>]` en una línea propia, con el ID de la idea que has recibido».
 
 SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en la lista y puedes completarla a mano. Haz lo mismo con las ideas enviadas que no vayan a tener una propuesta con esa línea, como un proyecto nuevo: mientras están pendientes, cada consulta tiene que leer más repositorios.
 
-El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Conexión**. Si el token caduca o lo eliminas en GitHub, la lista te avisa en la siguiente consulta.
+El token no permite cambiar nada en GitHub, pero sí leer las propuestas de todos tus repositorios, también de los privados, con el código que modifican. Si pierdes el móvil o dejas de usarlo, elimina el token en esa misma página de GitHub. Para quitarlo solo de SaveIdeas, pulsa **Borrar token** en **Ajustes → Conexión**. Si el token caduca o lo eliminas en GitHub, la lista te avisa en la siguiente consulta.
 
 ## Sincronizar el móvil y el PC
 
@@ -76,7 +78,7 @@ Con la sincronización, el cuaderno es el mismo en Android y en Windows: entras 
    .\gradlew.bat :notebook:packageMsi -PpersonalSync=true
    ```
 
-6. Instala las dos. Si ya tenías una descarga de esta página, lee antes [cómo cambiarla](#cambiar-una-descarga-por-tu-compilación). Después, pulsa **Conexión** y **Entrar con Google** en cada dispositivo, con la misma cuenta.
+6. Instala las dos. Si ya tenías una descarga de esta página, lee antes [cómo cambiarla](#cambiar-una-descarga-por-tu-compilación). Después, abre **Ajustes → Conexión** y pulsa **Entrar con Google** en cada dispositivo, con la misma cuenta.
 7. Después de crear así tu cuenta, desactiva en Supabase el registro de usuarios nuevos para que nadie más pueda entrar.
 
 Al cerrar sesión, las ideas se quedan en el dispositivo.

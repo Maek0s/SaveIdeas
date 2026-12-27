@@ -1,6 +1,7 @@
 package com.maek0s.saveideas.ui
 
 import com.maek0s.saveideas.application.IdeaNotebook
+import com.maek0s.saveideas.domain.Appearance
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
@@ -8,9 +9,11 @@ import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.InvalidName
 import com.maek0s.saveideas.domain.ReminderPreset
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 internal data class NotebookState(
     val busy: Boolean = false,
@@ -33,6 +36,20 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
 
     suspend fun toggleFavorite(id: String): Boolean =
         run("No se pudo actualizar la idea. Vuelve a intentarlo.") { notebook.toggleFavorite(id) } != null
+
+    /**
+     * [IdeaNotebook.arrange] while the idea is still being written, so nothing is blocked meanwhile. It finishes
+     * even if the editor is closed at once.
+     */
+    suspend fun arrange(id: String, change: (Idea) -> Idea): Boolean = withContext(NonCancellable) {
+        try {
+            notebook.arrange(id, change)
+            true
+        } catch (_: Exception) {
+            mutableState.update { it.copy(error = "No se pudo guardar el cambio. Vuelve a intentarlo.") }
+            false
+        }
+    }
 
     suspend fun delete(id: String): Boolean =
         run("No se pudo eliminar la idea. Vuelve a intentarlo.") { notebook.delete(id) } != null
@@ -63,6 +80,18 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
 
     suspend fun setDefaultReminder(preset: ReminderPreset): Boolean =
         run("No se pudo guardar el plazo por defecto. Vuelve a intentarlo.") { notebook.setDefaultReminder(preset) } != null
+
+    suspend fun setAppearance(appearance: Appearance): Boolean =
+        run("No se pudo cambiar la apariencia. Vuelve a intentarlo.") { notebook.setAppearance(appearance) } != null
+
+    suspend fun addSectionTitle(title: String): Boolean =
+        run("No se pudo guardar la sección. Vuelve a intentarlo.") { notebook.addSectionTitle(title) } != null
+
+    suspend fun renameSectionTitle(title: String, name: String): Boolean =
+        run("No se pudo cambiar la sección. Vuelve a intentarlo.") { notebook.renameSectionTitle(title, name) } != null
+
+    suspend fun removeSectionTitle(title: String): Boolean =
+        run("No se pudo eliminar la sección. Vuelve a intentarlo.") { notebook.removeSectionTitle(title) } != null
 
     fun clearError() = mutableState.update { it.copy(error = null) }
 

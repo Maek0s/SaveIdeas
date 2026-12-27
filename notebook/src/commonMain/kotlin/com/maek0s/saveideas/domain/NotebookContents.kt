@@ -24,12 +24,16 @@ class InvalidProjectName(message: String) : InvalidName(message)
 
 internal const val CATEGORY_NAME_LIMIT = 48
 internal const val PROJECT_NAME_LIMIT = 48
+internal const val SECTION_TITLE_LIMIT = 48
 
 internal fun categoryName(input: String, existing: List<IdeaCategory>): String =
     uniqueName(input, existing.map(IdeaCategory::name), CATEGORY_NAME_LIMIT, "la categoría", "una categoría", ::InvalidCategoryName)
 
 internal fun projectName(input: String, existing: List<IdeaProject>): String =
     uniqueName(input, existing.map(IdeaProject::name), PROJECT_NAME_LIMIT, "el proyecto", "un proyecto", ::InvalidProjectName)
+
+internal fun sectionTitle(input: String, existing: List<String>): String =
+    uniqueName(input, existing, SECTION_TITLE_LIMIT, "la sección", "una sección", ::InvalidName)
 
 private fun uniqueName(
     input: String,

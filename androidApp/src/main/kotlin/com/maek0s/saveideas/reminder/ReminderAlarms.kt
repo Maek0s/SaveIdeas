@@ -71,7 +71,7 @@ internal fun showReminder(context: Context, idea: Idea) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     val notification = builder
-        .setSmallIcon(R.drawable.notebook_icon)
+        .setSmallIcon(R.drawable.notification_icon)
         .setContentTitle(idea.title)
         .setContentText(idea.details.ifBlank { "Retoma esta idea." })
         .setStyle(Notification.BigTextStyle().bigText(idea.details.ifBlank { "Retoma esta idea." }))

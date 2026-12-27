@@ -24,8 +24,8 @@ class NewIdeaActivity : ComponentActivity() {
                 handleBack = { enabled, onBack -> BackHandler(enabled, onBack) },
                 onReminderChosen = ::requestReminderPermission,
                 development = app.development,
-                openConversation = ::openConversation,
                 sync = app.sync.collectAsState().value,
+                onDark = ::styleSystemBars,
             )
         }
     }

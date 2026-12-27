@@ -1,5 +1,7 @@
 package com.maek0s.saveideas.domain
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 private const val MINUTE = 60_000L
@@ -20,9 +22,18 @@ enum class ReminderPreset(val label: String, val delayMillis: Long) {
     fun from(now: Long): Long = now + delayMillis
 }
 
+/** Whether the app is light or dark. */
+@Serializable
+enum class Appearance(val label: String) { System("Automática"), Light("Clara"), Dark("Oscura") }
+
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class NotebookSettings(
     val defaultReminder: ReminderPreset = ReminderPreset.OneDay,
+    /** Titles the user wants at hand when dividing an idea. Stored only when there are, for earlier versions. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val sectionTitles: List<String> = emptyList(),
+    /** Stored only when the user chooses one, for earlier versions. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val appearance: Appearance = Appearance.System,
 )
 
 /** Ideas whose reminder is due at [now], oldest first. */

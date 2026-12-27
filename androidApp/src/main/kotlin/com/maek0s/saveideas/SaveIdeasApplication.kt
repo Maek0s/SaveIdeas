@@ -32,8 +32,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
 
@@ -68,6 +70,9 @@ class SaveIdeasApplication : Application() {
         // Every saved change (from the app, the widget or a delivered reminder) reschedules the alarms.
         scope.launch {
             notebook.contents.filterNotNull().collect { syncReminders(it.ideas) }
+        }
+        scope.launch {
+            notebook.contents.filterNotNull().map { it.settings.appearance }.distinctUntilChanged().collect(::applyAppearance)
         }
         scope.launch { claude.load() }
         scope.launch { gitHub.load() }

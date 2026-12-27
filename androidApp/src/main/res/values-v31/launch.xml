@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.SaveIdeas" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/notebook_launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/notebook_launch_background</item>
+        <!-- Without its own icon here, some phones put a white frame around the one of the app. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/app_icon_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/app_icon_background</item>
+    </style>
+</resources>

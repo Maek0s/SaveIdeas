@@ -24,13 +24,14 @@ import com.maek0s.saveideas.domain.CATEGORY_NAME_LIMIT
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.PROJECT_NAME_LIMIT
+import com.maek0s.saveideas.domain.SECTION_TITLE_LIMIT
 import kotlinx.coroutines.launch
 
 private enum class NameAction { Create, Rename, Delete }
 
 internal data class NamedEntry(val id: String, val name: String)
 
-/** Texts and operations that make a [NameManager] manage categories or projects. */
+/** Texts and operations that make a [NameManager] manage categories, projects or section titles. */
 private class NameManagerSpec(
     val manageTitle: String,
     val createTitle: String,
@@ -116,6 +117,38 @@ internal fun ProjectManager(
         initialAction = if (startCreating) NameAction.Create else null,
         closeAfterCreate = startCreating,
     )
+}
+
+/** The section titles that the editor offers; there are none until the user adds them. */
+@Composable
+internal fun SectionTitleManager(
+    titles: List<String>,
+    model: NotebookModel,
+    state: NotebookState,
+    onClose: () -> Unit,
+    handleBack: NotebookBackHandler,
+) {
+    val spec = remember(model) {
+        NameManagerSpec(
+            manageTitle = "Secciones sugeridas",
+            createTitle = "Añadir sección",
+            renameTitle = "Editar sección",
+            deleteTitle = "¿Quitar esta sugerencia?",
+            empty = "Añade los títulos que repitas y los tendrás a un toque al dividir una idea en secciones.",
+            fieldLabel = "Título de la sección",
+            placeholder = "Ej. Concepto",
+            saveLabel = "Guardar sección",
+            deleteLabel = "Quitar sugerencia",
+            deleteNotice = "Las ideas que ya usan esta sección no cambian.",
+            noun = "sección",
+            limit = SECTION_TITLE_LIMIT,
+            create = model::addSectionTitle,
+            rename = model::renameSectionTitle,
+            delete = model::removeSectionTitle,
+        )
+    }
+    // The title is unique, so it identifies its row.
+    NameManager(spec, titles.map { NamedEntry(it, it) }, state, model, onClose, handleBack, overlay = false)
 }
 
 @Composable
@@ -257,7 +290,7 @@ private fun NameManager(
 
     val scroll = key(action) { rememberScrollState() }
     if (overlay) {
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(20.dp)
         Dialog(onDismissRequest = goBack, properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
             Column(
                 Modifier.padding(12.dp).widthIn(max = 590.dp).fillMaxWidth().imePadding()
