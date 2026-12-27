@@ -4,6 +4,7 @@ import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.application.ProposalKeyRejected
 import com.maek0s.saveideas.application.ProposalSource
 import com.maek0s.saveideas.application.proposalNotes
+import com.maek0s.saveideas.domain.ManualCheck
 import com.maek0s.saveideas.infrastructure.readLimited
 import java.io.IOException
 import java.io.InputStream
@@ -19,8 +20,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 private val REPOSITORY_NAME = Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""")
-private val PROPOSAL_ADDRESS = Regex("""^https://github\.com/\S+$""")
+private val ADDRESS = Regex("""^https://github\.com/\S+$""")
 private val IDEA_MARK = Regex("""^\[idea:([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})\]$""")
+
+/** Whoever creates a repository for an idea ends its description with the mark. */
+private val REPOSITORY_MARK = Regex("""\[idea:([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})\]\s*$""")
+
+/** GitHub dates the push of an empty repository up to a second after creating it. */
+private const val EMPTY_MARGIN = 1_000L
+
+private const val FIRST_VERSION_CHECK = "Abrir la primera versión y comprobar que hace lo que pedías. El README explica cómo abrirla."
 
 /** Accepting a proposal pushes to its repository in the same second; the hour allows for clocks that differ. */
 private const val PUSH_MARGIN = 3_600_000L
@@ -28,7 +37,7 @@ private const val PUSH_MARGIN = 3_600_000L
 /** A hundred proposals take about 1.6 MB. */
 private const val ANSWER_LIMIT = 10_485_760L
 
-/** Reads the change proposals of the user's own repositories; it only sends GET requests. */
+/** Reads the change proposals of the user's own repositories, and those created for an idea; it only sends GET requests. */
 internal class GitHubProposals(
     /** Only tests use another one. */
     private val server: String = "https://api.github.com",
@@ -43,16 +52,37 @@ internal class GitHubProposals(
         val key = key() ?: return@withContext null
         val repositories = list("/user/repos?affiliation=owner&sort=pushed&direction=desc&per_page=100", key, deadline)
             ?: throw IOException("GitHub did not list the repositories")
-        expected { recentNames(repositories, since - PUSH_MARGIN) }.flatMap { name ->
+        val recent = expected { pushedSince(repositories, since - PUSH_MARGIN) }
+        val firstVersions = expected { recent.mapNotNull(::firstVersion) }
+        val names = expected { recent.map { requireNotNull(it.text("full_name")?.takeIf(REPOSITORY_NAME::matches)) } }
+        firstVersions + names.flatMap { name ->
             // A missing list means that the repository was deleted or has its proposals turned off.
             val pulls = list("/repos/$name/pulls?state=all&sort=updated&direction=desc&per_page=100", key, deadline).orEmpty()
             expected { pulls.flatMap(::markedProposals) }
         }
     }
 
-    private fun recentNames(repositories: List<JsonObject>, since: Long): List<String> = repositories
+    private fun pushedSince(repositories: List<JsonObject>, since: Long): List<JsonObject> = repositories
         .filter { repository -> repository.text("pushed_at")?.let(::millis)?.let { it >= since } == true }
-        .map { repository -> requireNotNull(repository.text("full_name")?.takeIf(REPOSITORY_NAME::matches)) }
+
+    /**
+     * A new project gets its first version without a proposal: its repository counts as an accepted one, which the
+     * user always has to try. Null when it was not created for an idea or has no code yet.
+     */
+    private fun firstVersion(repository: JsonObject): Proposal? {
+        val ideaId = REPOSITORY_MARK.find(repository.text("description").orEmpty())?.groupValues?.get(1) ?: return null
+        val createdAt = millis(requireNotNull(repository.text("created_at")))
+        val pushedAt = millis(requireNotNull(repository.text("pushed_at")))
+        if (pushedAt - createdAt <= EMPTY_MARGIN) return null
+        return Proposal(
+            ideaId = ideaId.lowercase(),
+            url = requireNotNull(repository.text("html_url")?.takeIf(ADDRESS::matches)),
+            open = false,
+            // Not the push, which moves with every later change.
+            mergedAt = createdAt,
+            checks = listOf(ManualCheck(FIRST_VERSION_CHECK)),
+        )
+    }
 
     /** One for each idea that the description names on a line of its own. */
     private fun markedProposals(pull: JsonObject): List<Proposal> {
@@ -65,7 +95,7 @@ internal class GitHubProposals(
         return ideaIds.map { ideaId ->
             Proposal(
                 ideaId = ideaId,
-                url = requireNotNull(pull.text("html_url")?.takeIf(PROPOSAL_ADDRESS::matches)),
+                url = requireNotNull(pull.text("html_url")?.takeIf(ADDRESS::matches)),
                 open = requireNotNull(pull.text("state")) == "open",
                 mergedAt = pull.text("merged_at")?.let(::millis),
                 updatedAt = millis(requireNotNull(pull.text("updated_at"))),

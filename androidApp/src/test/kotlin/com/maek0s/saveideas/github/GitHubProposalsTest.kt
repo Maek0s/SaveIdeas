@@ -54,8 +54,13 @@ class GitHubProposalsTest {
 
     private fun pulls(repository: String) = "/repos/$repository/pulls?state=all&sort=updated&direction=desc&per_page=100"
 
-    private fun repository(name: String, pushedAt: String? = RECENT) =
-        """{"full_name":"$name","pushed_at":${pushedAt?.let { "\"$it\"" }},"private":true}"""
+    private fun repository(
+        name: String,
+        pushedAt: String? = RECENT,
+        description: String? = null,
+        createdAt: String = "2026-12-01T10:00:00Z",
+    ) = """{"full_name":"$name","html_url":"https://github.com/$name","description":${JsonPrimitive(description)},""" +
+        """"created_at":"$createdAt","pushed_at":${pushedAt?.let { "\"$it\"" }},"private":true}"""
 
     private fun pull(body: String?, state: String = "open", mergedAt: String? = null, url: String = URL) =
         """{"html_url":"$url","state":"$state","draft":false,"updated_at":"$RECENT","merged_at":${mergedAt?.let { "\"$it\"" }},"body":${JsonPrimitive(body)}}"""
@@ -182,6 +187,42 @@ class GitHubProposalsTest {
         answers[pulls("usuario/otro.proyecto_2")] = json("[${pull("[idea:$OTHER_IDEA]")}]")
 
         assertEquals(listOf(IDEA, OTHER_IDEA), read()?.map(Proposal::ideaId))
+    }
+
+    private fun readRepository(description: String?, createdAt: String, pushedAt: String): List<Proposal>? {
+        answers[REPOSITORIES] = json("[${repository("usuario/nuevo", pushedAt, description, createdAt)}]")
+        answers[pulls("usuario/nuevo")] = json("[]")
+        return read()
+    }
+
+    @Test
+    fun readsANewProjectAsAcceptedWithSomethingToTry() {
+        val proposal = readRepository("Convierte grados [idea:$IDEA]", "2026-12-25T10:10:00Z", "2026-12-25T10:10:05Z")?.single()
+
+        assertEquals(IDEA, proposal?.ideaId)
+        assertEquals("https://github.com/usuario/nuevo", proposal?.url)
+        assertEquals(false, proposal?.open)
+        assertEquals(millis("2026-12-25T10:10:00Z"), proposal?.mergedAt)
+        assertEquals(listOf(false), proposal?.checks?.map(ManualCheck::done))
+    }
+
+    @Test
+    fun laterPushesDoNotMoveTheDateOfANewProject() {
+        val proposal = readRepository("[idea:$IDEA]", "2026-12-25T10:10:00Z", "2026-12-27T08:00:00Z")?.single()
+
+        assertEquals(millis("2026-12-25T10:10:00Z"), proposal?.mergedAt)
+    }
+
+    @Test
+    fun ignoresRepositoriesThatAreNotAPublishedIdea() {
+        val created = "2026-12-25T10:10:00Z"
+        val pushed = "2026-12-25T10:10:05Z"
+
+        assertEquals(emptyList(), readRepository("[idea:$IDEA]", created, created), "still empty")
+        assertEquals(emptyList(), readRepository("[idea:$IDEA]", created, "2026-12-25T10:10:01Z"), "still empty")
+        assertEquals(emptyList(), readRepository("[idea:$IDEA] de otro", created, pushed), "not at the end")
+        assertEquals(emptyList(), readRepository("Algo", created, pushed), "no mark")
+        assertEquals(emptyList(), readRepository(null, created, pushed), "no description")
     }
 
     @Test
