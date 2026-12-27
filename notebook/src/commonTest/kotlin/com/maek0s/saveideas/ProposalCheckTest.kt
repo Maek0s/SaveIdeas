@@ -14,6 +14,7 @@ import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProgress
 import com.maek0s.saveideas.domain.IdeaSubmission
+import com.maek0s.saveideas.domain.ManualCheck
 import com.maek0s.saveideas.domain.NotebookContents
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
@@ -37,7 +38,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 private const val NOW = 1_000L
-private const val INTERVAL = 300_000L
+private const val INTERVAL = 60_000L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProposalCheckTest {
@@ -272,7 +273,7 @@ class ProposalCheckTest {
     }
 
     @Test
-    fun checksAtMostEveryFiveMinutes() = runTest {
+    fun checksAtMostOnceAMinuteUnlessTheUserInsists() = runTest {
         val source = FakeSource()
         val check = proposalCheck(notebook(idea("a")), source)
 
@@ -291,6 +292,28 @@ class ProposalCheckTest {
         assertEquals(2, source.asked.size)
         checkNow(check)
         assertEquals(2, source.asked.size)
+
+        check.check(insists = true)
+        runCurrent()
+        assertEquals(3, source.asked.size)
+    }
+
+    @Test
+    fun keepsCheckingUntilClaudeFinishes() = runTest {
+        val source = FakeSource()
+        val notebook = notebook(idea("a"))
+        val checking = backgroundScope.launch { proposalCheck(notebook, source).keepChecking() }
+        runCurrent()
+        assertEquals(1, source.asked.size)
+
+        val testing = listOf(accepted("a", 200L).copy(checks = listOf(ManualCheck("Abrir"))))
+        source.answer = { testing }
+        advanceTimeBy(INTERVAL + 2_000)
+        assertEquals(DevelopmentStage.Testing, notebook.contents.value?.ideas?.single()?.progress?.stage)
+
+        advanceTimeBy(10 * INTERVAL)
+        assertEquals(2, source.asked.size)
+        checking.cancel()
     }
 
     @Test

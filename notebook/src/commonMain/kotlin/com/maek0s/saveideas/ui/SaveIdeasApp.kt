@@ -41,6 +41,7 @@ private const val NEW_IDEA = ""
  * so the caller can forget it; with [openDevelopment] it shows its development instead. [openConversation] is null
  * where conversations cannot be opened. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
  * also be pulled down to synchronize, which is only for touch screens. [onDark] receives whether the app is dark.
+ * [turnOnNotifications] is null unless the system is not letting the app show them.
  */
 @Composable
 fun SaveIdeasApp(
@@ -56,6 +57,7 @@ fun SaveIdeasApp(
     sync: SyncAccess? = null,
     pullToSync: Boolean = false,
     onDark: (Boolean) -> Unit = {},
+    turnOnNotifications: (() -> Unit)? = null,
     dictation: Dictation? = null,
     openDictatedIdea: ((categoryId: String?, projectId: String?) -> Unit)? = null,
 ) {
@@ -107,6 +109,9 @@ fun SaveIdeasApp(
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, sentOnly = true).size
     }
     val waiting = remember(ideas) { waitingSummary(ideas) }
+    val following = development?.proposals?.keySaved?.collectAsState()?.value == true
+    val unseen = remember(ideas, following) { unseenNotifications(ideas, following) }
+    var unseenDismissed by rememberSaveable { mutableStateOf(false) }
     val completedIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, completed = true)
     }
@@ -256,7 +261,7 @@ fun SaveIdeasApp(
                     Modifier.fillMaxWidth().weight(1f).imePadding(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    PullToSync(sync.takeIf { pullToSync }) {
+                    PullToSync(sync.takeIf { pullToSync }, onPull = { development?.proposals?.check(insists = true) }) {
                         LazyColumn(
                             state = if (completed) completedPosition else listPosition,
                             modifier = Modifier.widthIn(max = 860.dp).fillMaxSize(),
@@ -337,6 +342,16 @@ fun SaveIdeasApp(
                                 item(key = "expiredSession") {
                                     ListIssue("Vuelve a entrar con Google.") {
                                         NotebookButton("Conexión", openConnection, enabled = !state.busy, style = ActionStyle.Secondary)
+                                    }
+                                }
+                            }
+                            if (turnOnNotifications != null && unseen != null && !unseenDismissed) {
+                                item(key = "unseen") {
+                                    ListIssue(unseen) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            NotebookButton("Activar", turnOnNotifications, style = ActionStyle.Secondary)
+                                            NotebookButton("Ahora no", { unseenDismissed = true }, style = ActionStyle.Quiet)
+                                        }
                                     }
                                 }
                             }

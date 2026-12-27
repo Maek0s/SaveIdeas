@@ -59,7 +59,9 @@ fun developmentLabel(idea: Idea): String {
         progress == null -> "En desarrollo"
         progress.stage == DevelopmentStage.Checking -> "Comprobando"
         progress.stage == DevelopmentStage.Testing ->
-            "Por probar (${progress.checks.count(ManualCheck::done)} de ${progress.checks.size})"
+            // With a single thing to try, counting says nothing: once it is done the idea is completed.
+            if (progress.checks.size < 2) "Por probar"
+            else "Por probar (${progress.checks.count(ManualCheck::done)} de ${progress.checks.size} hechas)"
         else -> "Necesita tu atención"
     }
 }

@@ -11,10 +11,12 @@ El detalle de cada versión publicada está en [GitHub Releases](https://github.
 - En una idea guardada, el estado, el proyecto, las categorías y el recordatorio se guardan al tocarlos.
 - Los avisos de cambios sin guardar y de eliminar salen centrados, y el primero también deja guardar.
 - En Android, las ideas se pueden dictar desde la lista, el editor y el widget.
+- En Android, la lista avisa si las notificaciones están desactivadas, y los recordatorios que vencen mientras tanto ya no se pierden.
 - Al crear un proyecto desde una idea, su nombre viene ya escrito con el título.
 - En Android, las ideas se envían a desarrollo desde la lista o al guardarlas.
 - Las ideas enviadas muestran si se están comprobando, si necesitan tu atención o qué te queda por probar, y tienen su propio filtro.
 - La primera versión de un proyecto nuevo también se sigue: aparece como **Por probar** cuando su repositorio tiene código.
+- Las ideas enviadas cambian de estado sin salir de la app, como mucho un minuto después de los cambios en GitHub, y cada 15 minutos con la app cerrada.
 - Android avisa cuando una idea enviada te necesita y, a las 9:00, resume lo pendiente si hay algo.
 - Sincronización entre Android y Windows con un Supabase propio, solo en compilaciones personales.
 - Cada propuesta de cambios se prueba y compila en GitHub.

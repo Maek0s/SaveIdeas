@@ -21,6 +21,7 @@ Instala encima de la versión anterior, sin desinstalarla, y con una copia del c
 - [ ] En el editor, cambiar estado, proyecto y categorías, y abrir sus administradores.
 - [ ] Completar una idea y recuperarla con **Volver a ideas**.
 - [ ] Poner un recordatorio y recibir el aviso.
+- [ ] Android: con las notificaciones desactivadas, dejar vencer un recordatorio, pulsar **Activar** y recibirlo.
 - [ ] Android: capturar una idea desde el widget.
 - [ ] Android: dictar varias ideas con voz real, con pausas y nombrando un proyecto, desde la lista, el editor y el widget.
 - [ ] Android: enviar una idea a desarrollo, confirmar un segundo envío y ver la conversación.

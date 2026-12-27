@@ -28,7 +28,9 @@ class DevelopmentLabelTest {
     fun saysWhereTheDevelopmentIs() {
         assertEquals("En desarrollo", developmentLabel(sent))
         assertEquals("Comprobando", developmentLabel(at(DevelopmentStage.Checking)))
-        assertEquals("Por probar (1 de 2)", developmentLabel(testing))
+        assertEquals("Por probar (1 de 2 hechas)", developmentLabel(testing))
+        val single = IdeaProgress(DevelopmentStage.Testing, checks = listOf(ManualCheck("Abrir")))
+        assertEquals("Por probar", developmentLabel(sent.copy(progress = single)))
         for (stage in listOf(DevelopmentStage.Stalled, DevelopmentStage.Silent, DevelopmentStage.Blocked)) {
             assertEquals("Necesita tu atención", developmentLabel(at(stage)))
             assertNotNull(developmentNotice(at(stage)))
