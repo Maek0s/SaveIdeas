@@ -52,12 +52,13 @@ internal fun GitHubConnection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NotebookText("GitHub (opcional)", Modifier.semantics { heading() }, role = TextRole.Card)
         NotebookText(
-            "Con un token de solo lectura, SaveIdeas pasa a Completadas las ideas cuyos cambios aceptes en GitHub. " +
+            "Con un token de solo lectura, SaveIdeas sigue las ideas enviadas: te avisa de lo que necesite tu atención o " +
+                "tengas que probar y completa las demás. " +
                 "Créalo con acceso a todos tus repositorios y solo el permiso Pull requests, de lectura.",
             color = colors.secondary,
         )
         if (deleting) {
-            NotebookText("Las ideas dejarán de completarse solas hasta que pegues otro token.", announced)
+            NotebookText("Las ideas enviadas dejarán de actualizarse hasta que pegues otro token.", announced)
         } else {
             NotebookField(
                 value = token,

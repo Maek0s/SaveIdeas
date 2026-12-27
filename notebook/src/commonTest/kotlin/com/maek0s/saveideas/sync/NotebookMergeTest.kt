@@ -7,11 +7,14 @@ import com.maek0s.saveideas.application.sync.copyTitle
 import com.maek0s.saveideas.application.sync.merge
 import com.maek0s.saveideas.application.sync.pendingChanges
 import com.maek0s.saveideas.application.sync.syncData
+import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaCompletion
+import com.maek0s.saveideas.domain.IdeaProgress
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.IdeaSubmission
+import com.maek0s.saveideas.domain.ManualCheck
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.NotebookSettings
 import com.maek0s.saveideas.domain.ReminderPreset
@@ -422,6 +425,40 @@ class NotebookMergeTest {
     fun settingsStayLocal() {
         val settings = NotebookSettings(ReminderPreset.OneWeek)
         assertEquals(settings, Sync().merge(NotebookContents(settings = settings), contents(original)).settings)
+    }
+
+    // The development of an idea
+
+    private val submission = IdeaSubmission("https://claude.ai/code/a", 20)
+    private fun testing(first: Boolean = false, second: Boolean = false) = original.copy(
+        submission = submission,
+        progress = IdeaProgress(
+            DevelopmentStage.Testing, "https://github.com/a/b/pull/1",
+            checks = listOf(ManualCheck("Abrir", first), ManualCheck("Girar", second)),
+        ),
+    )
+
+    @Test
+    fun whatWasTriedInEachDeviceCounts() {
+        assertEquals(listOf(testing(first = true)), mergeIdeas(testing(), testing(first = true), testing()).ideas)
+        assertEquals(listOf(testing()), mergeIdeas(testing(first = true), testing(), testing(first = true).copy(favorite = true)).ideas.map { it.copy(favorite = false) })
+        val both = mergeIdeas(testing(), testing(first = true), testing(second = true)).ideas.single()
+        assertEquals(IdeaCompletion(NOW, "https://github.com/a/b/pull/1"), both.completion)
+        assertNull(both.progress)
+    }
+
+    @Test
+    fun theDevelopmentGoesWithTheLatestSend() {
+        val again = original.copy(submission = submission.copy(sentAt = 30))
+        assertEquals(listOf(again), mergeIdeas(testing(), testing(first = true), again).ideas)
+        assertEquals(listOf(again), mergeIdeas(testing(), again, testing(first = true)).ideas)
+    }
+
+    @Test
+    fun learningOfTheDevelopmentDoesNotBringBackADeletedIdea() {
+        val sent = original.copy(submission = submission)
+        assertTrue(mergeIdeas(sent, testing(), null).ideas.isEmpty())
+        assertTrue(mergeIdeas(sent, null, testing()).ideas.isEmpty())
     }
 
     // Data as the server keeps it

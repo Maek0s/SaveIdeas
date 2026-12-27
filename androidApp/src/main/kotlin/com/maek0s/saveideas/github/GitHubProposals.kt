@@ -3,6 +3,7 @@ package com.maek0s.saveideas.github
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.application.ProposalKeyRejected
 import com.maek0s.saveideas.application.ProposalSource
+import com.maek0s.saveideas.application.proposalNotes
 import com.maek0s.saveideas.infrastructure.readLimited
 import java.io.IOException
 import java.io.InputStream
@@ -54,18 +55,25 @@ internal class GitHubProposals(
         .map { repository -> requireNotNull(repository.text("full_name")?.takeIf(REPOSITORY_NAME::matches)) }
 
     /** One for each idea that the description names on a line of its own. */
-    private fun markedProposals(pull: JsonObject): List<Proposal> = pull.text("body").orEmpty().lineSequence()
-        .mapNotNull { line -> IDEA_MARK.matchEntire(line.trim())?.groupValues?.get(1)?.lowercase() }
-        .distinct()
-        .map { ideaId ->
+    private fun markedProposals(pull: JsonObject): List<Proposal> {
+        val description = pull.text("body").orEmpty()
+        val ideaIds = description.lineSequence()
+            .mapNotNull { line -> IDEA_MARK.matchEntire(line.trim())?.groupValues?.get(1)?.lowercase() }
+            .distinct().toList()
+        if (ideaIds.isEmpty()) return emptyList()
+        val notes = proposalNotes(description)
+        return ideaIds.map { ideaId ->
             Proposal(
                 ideaId = ideaId,
                 url = requireNotNull(pull.text("html_url")?.takeIf(PROPOSAL_ADDRESS::matches)),
                 open = requireNotNull(pull.text("state")) == "open",
                 mergedAt = pull.text("merged_at")?.let(::millis),
+                updatedAt = millis(requireNotNull(pull.text("updated_at"))),
+                attention = notes.attention,
+                checks = notes.checks,
             )
         }
-        .toList()
+    }
 
     /** Null when GitHub does not find [path]. */
     private fun list(path: String, key: String, deadline: Deadline): List<JsonObject>? {

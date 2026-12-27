@@ -7,7 +7,7 @@ SaveIdeas es una aplicación de Kotlin y Compose Multiplatform para Android y Wi
 | Módulo | Contenido |
 | --- | --- |
 | [`notebook`](../notebook) | Biblioteca compartida (Android y escritorio) y aplicación de Windows |
-| [`androidApp`](../androidApp) | Aplicación de Android: actividades, widget, recordatorios y conexiones con Claude y GitHub |
+| [`androidApp`](../androidApp) | Aplicación de Android: actividades, widget, recordatorios, avisos del desarrollo y conexiones con Claude y GitHub |
 
 `androidApp` depende de `notebook`, nunca al revés.
 
@@ -53,15 +53,16 @@ La entrada de Windows está en `notebook/src/desktopMain`. La conexión con Supa
 | `IdeaFilters.kt`, `IdeaRows.kt` | Filtros y tarjetas de la lista |
 | `IdeaEditor.kt` | Estado del editor, guardado y confirmaciones |
 | `DetailsEditor.kt`, `ReminderPanel.kt` | Texto con secciones y opciones del recordatorio |
-| `Development.kt` | Envío a desarrollo y recuadro común de los avisos |
+| `Development.kt` | Envío a desarrollo, su estado, las pruebas a mano y recuadro común de los avisos |
 | `SettingsScreen.kt`, `ConnectionScreen.kt`, `SyncSection.kt` | Ajustes, conexiones y sincronización |
 | `NotebookTheme.kt`, `NotebookControls.kt`, `Chips.kt`, `NotebookIcons.kt` | Colores, texto, controles e iconos |
 
 ## Reglas que conviene conservar
 
-- **Compatibilidad del cuaderno.** Un cambio de formato no puede perder datos de cuadernos ya guardados. El esquema 7 solo se escribe cuando hay secciones sugeridas o una apariencia elegida, y el 6, cuando hay ideas por terminar; en otro caso se mantiene el 5.
+- **Compatibilidad del cuaderno.** Un cambio de formato no puede perder datos de cuadernos ya guardados. El esquema 8 solo se escribe cuando se sabe algo del desarrollo de una idea; el 7, cuando hay secciones sugeridas o una apariencia elegida; el 6, cuando hay ideas por terminar; en otro caso se mantiene el 5.
 - **Sincronización.** Solo existe en las compilaciones con `-PpersonalSync=true`. La configuración está en `sync.properties`, que Git ignora.
 - **Guardar.** En una idea guardada, solo el título y el texto esperan a **Guardar**; lo demás se guarda al tocarlo.
 - **Claves.** La clave de Claude y el token de GitHub se cifran con Android Keystore y quedan fuera de las copias de seguridad. No cambies los alias de `KeyCipher.kt`.
 - **Envíos.** Un envío sin resultado conocido no se repite sin confirmación.
+- **Seguimiento.** `IdeaFollowing.kt` decide el estado de una idea enviada a partir de todas sus propuestas. `ProposalNotes.kt` lee los apartados «Probar a mano» y «Necesita al propietario»; si cambian sus títulos, cambia también las instrucciones de la tarea de Claude.
 - **Privacidad.** Los fallos en segundo plano no se registran, porque el mensaje puede incluir el texto de las ideas.

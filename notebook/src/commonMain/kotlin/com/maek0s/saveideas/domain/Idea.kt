@@ -35,6 +35,8 @@ data class Idea(
     val reopenedAt: Long? = null,
     /** The user still has to finish writing it. Stored only when true, so it does not change other notebooks. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val unfinished: Boolean = false,
+    /** What is known of its development since it was sent. Stored only when there is, for earlier versions. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val progress: IdeaProgress? = null,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )
@@ -78,12 +80,14 @@ fun filterIdeas(
     project: ProjectFilter = ProjectFilter.All,
     completed: Boolean = false,
     unfinishedOnly: Boolean = false,
+    sentOnly: Boolean = false,
 ): List<Idea> {
     val terms = query.searchKey().split(Regex("\\s+")).filter(String::isNotEmpty)
     return ideas.asSequence()
         .filter { (it.completion != null) == completed }
         .filter { !favoritesOnly || it.favorite }
         .filter { !unfinishedOnly || it.unfinished }
+        .filter { !sentOnly || it.inDevelopment }
         .filter { categoryId == null || categoryId in it.categoryIds }
         .filter { idea ->
             when (project) {
@@ -98,5 +102,7 @@ fun filterIdeas(
             terms.all(searchable::contains)
         }
         .sortedByDescending { it.completion?.completedAt ?: it.updatedAt }
+        // Among the sent ones, those that wait for the user go first.
+        .sortedByDescending { sentOnly && it.needsUser }
         .toList()
 }

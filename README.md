@@ -42,17 +42,31 @@ macOS sigue previsto para una fase posterior.
 - **Completa.** Abre una idea terminada y pulsa **Completar idea**: se quita su recordatorio y pasa a **Completadas**, al final de la lista. Para recuperarla, ábrela y pulsa **Volver a ideas**. Funciona en Android y Windows.
 - **Anota desde Android.** Añade el widget **Capturar idea** desde el selector de widgets de la pantalla de inicio. Toca **Nueva idea** en el widget para escribir, elegir o crear su proyecto y guardar directamente en el cuaderno.
 - **Envía a desarrollo.** En Android, al guardar una idea nueva que esté **Preparada** puedes enviarla para que Claude empiece a trabajar en ella en la nube, o dejarlo para más tarde y pulsar el avión de papel de la lista. Después, la lista la marca como **En desarrollo** y ese mismo botón lleva a **Ver en Claude**, que abre la conversación. Necesitas una suscripción a Claude con tareas en la nube y una [tarea de Claude Code](https://code.claude.com/docs/en/routines) propia con activación por API; pega su dirección y su clave en **Ajustes → Conexión**.
-- **Se completan solas.** En Android, las ideas enviadas a desarrollo pueden pasar a **Completadas** cuando aceptas sus cambios en GitHub. Es opcional y [se configura una vez](#completar-ideas-desde-github).
+- **Sigue lo que has enviado.** En Android, SaveIdeas puede mirar en GitHub cómo va cada idea enviada, avisarte cuando te necesita, guardar la lista de lo que tienes que probar y completarla al terminar. Es opcional y [se configura una vez](#seguir-las-ideas-enviadas).
 
-## Completar ideas desde GitHub
+## Seguir las ideas enviadas
 
-Solo ocurre en Android. Mientras tengas alguna idea enviada sin completar, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) al abrir la app o volver a ella, como mucho una vez cada 5 minutos, y también al guardar el token. Solo mira los repositorios que son tuyos, no los de organizaciones ni los que otras personas comparten contigo.
+Cada idea enviada muestra en la lista en qué punto está:
 
-Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
+| Estado | Qué significa |
+| --- | --- |
+| **En desarrollo** | Claude trabaja en ella y aún no hay cambios en GitHub |
+| **Comprobando** | Hay una propuesta de cambios abierta |
+| **Necesita tu atención** | Claude te pide algo, la propuesta lleva 2 horas sin avanzar o han pasado 3 horas sin cambios |
+| **Por probar** | Los cambios están aplicados y quedan pruebas que solo puedes hacer tú |
+
+Pulsa el botón de la idea para ver el detalle y marcar lo que pruebes. Al marcar lo último, la idea pasa a **Completadas**. El filtro **Enviadas** las reúne, con las que te esperan primero.
+
+Android te avisa cuando una idea empieza a necesitarte. Además, a las 9:00 envía un resumen de lo pendiente, solo si hay algo. Cada aviso tiene su canal, así que puedes silenciarlos por separado en los ajustes de Android. En Windows ves los mismos estados si usas la [sincronización](#sincronizar-el-móvil-y-el-pc), sin avisos.
+
+La consulta a GitHub solo ocurre en Android. Mientras tengas alguna idea enviada sin completar, SaveIdeas consulta en GitHub las propuestas de cambios (*pull requests*) al abrir la app o volver a ella, como mucho una vez cada 5 minutos, y también al guardar el token. Con la app cerrada consulta cada media hora, o más tarde si Android ahorra batería, durante los 3 días siguientes al envío. Solo mira los repositorios que son tuyos, no los de organizaciones ni los que otras personas comparten contigo.
+
+Una idea enviada se completa cuando has aceptado una propuesta suya después del último envío y no le queda ninguna abierta ni nada por probar. Si la recuperas con **Volver a ideas**, solo la completa otra propuesta que aceptes más tarde.
 
 1. En GitHub, abre **Settings → Developer settings → Personal access tokens → Fine-grained tokens** y crea un [token de acceso detallado](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). Elige **All repositories** y un único permiso: **Pull requests**, de lectura. GitHub añade **Metadata**, también de lectura.
 2. En SaveIdeas, abre **Ajustes → Conexión** y pega el token en **GitHub (opcional)**.
 3. En las instrucciones de tu tarea de Claude, añade esta norma: «En la descripción de cada propuesta de cambios, escribe `[idea:<ID>]` en una línea propia, con el ID de la idea que has recibido».
+4. Para que te diga qué probar y cuándo te necesita, añade también: «Si queda algo que solo pueda probar yo, escríbelo en la propuesta en un apartado `## Probar a mano`, con una casilla `- [ ]` por línea. Si no puedes seguir sin mí, explica qué falta en un apartado `## Necesita al propietario`».
 
 SaveIdeas reconoce las propuestas por esa línea. Si falta, la idea se queda en la lista y puedes completarla a mano. Haz lo mismo con las ideas enviadas que no vayan a tener una propuesta con esa línea, como un proyecto nuevo: mientras están pendientes, cada consulta tiene que leer más repositorios.
 
@@ -112,7 +126,7 @@ SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno,
 Las descargas de esta página solo usan internet en Android y para dos cosas:
 
 - **Enviar a desarrollo** manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas.
-- **Completar ideas desde GitHub**, si guardas un token, lee la lista de tus repositorios y sus propuestas de cambios. No envía a GitHub nada de tus ideas.
+- **Seguir las ideas enviadas**, si guardas un token, lee la lista de tus repositorios y sus propuestas de cambios. No envía a GitHub nada de tus ideas.
 
 La clave de Claude y el token de GitHub se guardan cifrados en el móvil, cada uno por separado.
 

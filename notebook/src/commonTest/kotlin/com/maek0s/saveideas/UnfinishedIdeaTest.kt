@@ -96,7 +96,7 @@ class UnfinishedIdeaTest {
         val id = notebook.save(IdeaDraft("Luz", "", unfinished = true), null).idea.id
         notebook.recordSubmission(id, "https://claude.ai/code/x")
         val url = "https://github.com/usuario/proyecto/pull/1"
-        val idea = notebook.completeAccepted(listOf(Proposal(id, url, open = false, mergedAt = 20L))).ideas.single()
+        val idea = notebook.followProposals(listOf(Proposal(id, url, open = false, mergedAt = 20L))).ideas.single()
         assertEquals(url, idea.completion?.proposalUrl)
         assertFalse(idea.unfinished)
     }

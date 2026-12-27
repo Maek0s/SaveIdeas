@@ -41,9 +41,15 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
      * [IdeaNotebook.arrange] while the idea is still being written, so nothing is blocked meanwhile. It finishes
      * even if the editor is closed at once.
      */
-    suspend fun arrange(id: String, change: (Idea) -> Idea): Boolean = withContext(NonCancellable) {
+    suspend fun arrange(id: String, change: (Idea) -> Idea): Boolean = store { notebook.arrange(id, change) }
+
+    /** [IdeaNotebook.setManualCheck] without blocking the list, so several can be marked in a row. */
+    suspend fun setManualCheck(id: String, text: String, done: Boolean): Boolean =
+        store { notebook.setManualCheck(id, text, done) }
+
+    private suspend fun store(change: suspend () -> Unit): Boolean = withContext(NonCancellable) {
         try {
-            notebook.arrange(id, change)
+            change()
             true
         } catch (_: Exception) {
             mutableState.update { it.copy(error = "No se pudo guardar el cambio. Vuelve a intentarlo.") }
