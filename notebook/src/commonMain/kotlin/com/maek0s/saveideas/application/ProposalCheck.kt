@@ -7,6 +7,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val CHECK_INTERVAL = 300_000L
+private const val CHECK_INTERVAL = 60_000L
 
 /** A change proposal that carries the mark of an idea. */
 data class Proposal(
@@ -78,12 +79,22 @@ class ProposalCheck(
     val keyRejected: StateFlow<Boolean> = rejected.asStateFlow()
 
     /**
-     * Asks in the background, unless it is already asking or did so less than five minutes ago. Returns what to wait
-     * for, or null when it was already asking.
+     * Asks in the background, unless it is already asking or did so less than a minute ago, which does not matter when
+     * the user [insists]. Returns what to wait for, or null when it was already asking.
      */
-    fun check(): Job? {
+    fun check(insists: Boolean = false): Job? {
         val question = Any()
-        return if (current.compareAndSet(null, question)) start(question, ignoreInterval = false) else null
+        return if (current.compareAndSet(null, question)) start(question, ignoreInterval = insists) else null
+    }
+
+    /** Asks now and, until it is cancelled, again and again while Claude may still be working on an idea. */
+    suspend fun keepChecking(): Nothing {
+        check()
+        while (true) {
+            // A little more than the interval, which starts to count after the question is asked.
+            delay(CHECK_INTERVAL + 1_000)
+            if (notebook.contents.value?.ideas.orEmpty().any { it.watchedAt(timestamp()) }) check()
+        }
     }
 
     /** Throws [InvalidConnection]; once the key is saved, asks with it without waiting for the interval. */

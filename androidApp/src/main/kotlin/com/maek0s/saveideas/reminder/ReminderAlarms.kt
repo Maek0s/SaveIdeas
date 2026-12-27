@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import com.maek0s.saveideas.MainActivity
 import com.maek0s.saveideas.R
 import com.maek0s.saveideas.domain.Idea
@@ -79,6 +80,20 @@ internal fun showReminder(context: Context, idea: Idea) {
         .setAutoCancel(true)
         .build()
     manager.notify(idea.id.hashCode(), notification)
+}
+
+/** Whether Android lets the app show notifications; without the permission it does not. */
+internal fun Context.showsNotifications(): Boolean =
+    getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+/** Android stops showing the permission dialog after it is refused, but its settings are always there. */
+internal fun Activity.openNotificationSettings() {
+    val settings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+    } else {
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    }
+    startActivity(settings)
 }
 
 /** Asks for the notification permission (Android 13+) the first time the user sets a reminder. */

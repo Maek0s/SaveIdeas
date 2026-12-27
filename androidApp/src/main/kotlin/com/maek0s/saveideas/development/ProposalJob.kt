@@ -14,7 +14,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val JOB_ID = 1
-private const val PERIOD = 30 * 60_000L
+
+/** The shortest that Android allows. */
+private const val PERIOD = 15 * 60_000L
 
 /** Asks GitHub about the sent ideas while the app is closed. */
 class ProposalJob : JobService() {
@@ -38,10 +40,10 @@ class ProposalJob : JobService() {
     }
 
     companion object {
-        /** Does nothing if it is already scheduled, because starting again would delay it. */
+        /** Does nothing if it is already scheduled with this period, because starting again would delay it. */
         fun schedule(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
-            if (scheduler.getPendingJob(JOB_ID) != null) return
+            if (scheduler.getPendingJob(JOB_ID)?.intervalMillis == PERIOD) return
             scheduler.schedule(
                 JobInfo.Builder(JOB_ID, ComponentName(context, ProposalJob::class.java))
                     .setPeriodic(PERIOD).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build(),

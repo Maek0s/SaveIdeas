@@ -19,7 +19,9 @@ import androidx.compose.runtime.setValue
 import com.maek0s.saveideas.claude.isConversation
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.inDevelopment
+import com.maek0s.saveideas.reminder.openNotificationSettings
 import com.maek0s.saveideas.reminder.requestReminderPermission
+import com.maek0s.saveideas.reminder.showsNotifications
 import com.maek0s.saveideas.ui.SaveIdeasApp
 import com.maek0s.saveideas.voice.SpeechDictation
 import kotlinx.coroutines.flow.first
@@ -29,12 +31,14 @@ class MainActivity : ComponentActivity() {
     private var ideaToOpen by mutableStateOf<String?>(null)
     // Whether to show the development of that idea instead, as its notifications do.
     private var showDevelopment by mutableStateOf(false)
+    private var showsNotifications by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) open(intent)
         val app = application as SaveIdeasApplication
+        showsNotifications = showsNotifications()
         val dictation = SpeechDictation.on(this)
         setContent {
             LaunchedEffect(Unit) {
@@ -56,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 sync = app.sync.collectAsState().value,
                 pullToSync = true,
                 onDark = ::styleSystemBars,
+                turnOnNotifications = if (showsNotifications) null else ::openNotificationSettings,
                 dictation = dictation,
                 openDictatedIdea = if (dictation == null) null else { categoryId, projectId ->
                     startActivity(NewIdeaActivity.intent(this@MainActivity, categoryId, projectId, dictate = true))
@@ -64,10 +69,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        // Only starts it: the answer arrives in the background, whatever happens to this screen.
-        (application as SaveIdeasApplication).development.proposals?.check()
+    /** Also when coming back from the settings or from the permission dialog. */
+    override fun onResume() {
+        super.onResume()
+        val before = showsNotifications
+        showsNotifications = showsNotifications()
+        if (showsNotifications && !before) {
+            // The reminders that could not be seen are shown now.
+            val app = application as SaveIdeasApplication
+            app.notebook.contents.value?.let { app.syncReminders(it.ideas) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

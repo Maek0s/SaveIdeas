@@ -40,17 +40,18 @@ private const val LONGEST_WAIT = 30_000L
 
 /**
  * Lets [content], a list, be pulled down from its top to synchronize. Without an account that can synchronize, it is
- * the list alone.
+ * the list alone. [onPull] is for what else has to be brought up to date.
  */
 @Composable
-internal fun PullToSync(access: SyncAccess?, content: @Composable () -> Unit) {
+internal fun PullToSync(access: SyncAccess?, onPull: () -> Unit = {}, content: @Composable () -> Unit) {
     val sync = access?.sync
     val user = sync?.account?.user?.collectAsState()?.value
     val confirming = sync?.confirmAccount?.collectAsState()?.value == true
     val expired = sync?.status?.collectAsState()?.value == SyncStatus.Expired
     val scope = rememberCoroutineScope()
+    val pulled by rememberUpdatedState(onPull)
     val height = with(LocalDensity.current) { PULL_HEIGHT.toPx() }
-    val pull = remember(sync, height) { sync?.let { PullState(it, scope, height) } }
+    val pull = remember(sync, height) { sync?.let { PullState(it, scope, height) { pulled() } } }
     // The same tree with and without an account, so that the list is not made again when it changes.
     val enabled = pull != null && user != null && !confirming && !expired
     SideEffect { pull?.enabled = enabled }
@@ -82,6 +83,7 @@ private class PullState(
     private val sync: NotebookSync,
     private val scope: CoroutineScope,
     private val height: Float,
+    private val onPull: () -> Unit,
 ) : NestedScrollConnection {
     var enabled = false
     var offset by mutableFloatStateOf(0f)
@@ -124,6 +126,7 @@ private class PullState(
     private fun synchronize() {
         running = true
         result = null
+        onPull()
         scope.launch {
             try {
                 val before = sync.status.value

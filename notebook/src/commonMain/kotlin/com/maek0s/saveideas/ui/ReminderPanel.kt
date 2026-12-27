@@ -7,7 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ReminderPreset
+import com.maek0s.saveideas.domain.inDevelopment
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -36,6 +38,19 @@ internal fun reminderLabel(remindAt: Long?, now: Long = currentMillis()): String
     remindAt == null -> "Recordar"
     remindAt <= now -> "Pendiente de aviso"
     else -> reminderMoment(remindAt, now).replaceFirstChar(Char::uppercase)
+}
+
+/**
+ * What the user misses while the system does not show the notifications of the app, or null if it is nothing.
+ * The sent ideas only have news when [following] them.
+ */
+fun unseenNotifications(ideas: List<Idea>, following: Boolean): String? {
+    val missed = listOfNotNull(
+        "los recordatorios".takeIf { ideas.any { it.remindAt != null } },
+        "las novedades de las ideas enviadas".takeIf { following && ideas.any(Idea::inDevelopment) },
+    )
+    if (missed.isEmpty()) return null
+    return "Las notificaciones están desactivadas y no te llegarán ${missed.joinToString(" ni ")}."
 }
 
 /** Changes a reminder that is already set. [chosen] is null when it was set before opening the editor. */
