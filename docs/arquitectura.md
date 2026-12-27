@@ -7,7 +7,7 @@ SaveIdeas es una aplicación de Kotlin y Compose Multiplatform para Android y Wi
 | Módulo | Contenido |
 | --- | --- |
 | [`notebook`](../notebook) | Biblioteca compartida (Android y escritorio) y aplicación de Windows |
-| [`androidApp`](../androidApp) | Aplicación de Android: actividades, widget, recordatorios, avisos del desarrollo y conexiones con Claude y GitHub |
+| [`androidApp`](../androidApp) | Aplicación de Android: actividades, widget, recordatorios, avisos del desarrollo, dictado y conexiones con Claude y GitHub |
 
 `androidApp` depende de `notebook`, nunca al revés.
 
@@ -34,10 +34,11 @@ La entrada de Windows está en `notebook/src/desktopMain`. La conexión con Supa
 | `ConnectorSettings` | Guardar la conexión con Claude | `ClaudeConnection` |
 | `ProposalSource` | Consultar propuestas de cambios | `GitHubProposals` |
 | `ProposalSettings` | Guardar el token de GitHub | `GitHubKey` |
+| `Dictation` | Escuchar una idea y pasarla a texto | `SpeechDictation` |
 | `SyncServer`, `SyncAccount` | Intercambiar cambios y mantener la sesión | Paquete `supabase` |
 | `SyncStore`, `RemovalLog` | Recordar lo sincronizado y lo borrado | `JsonSyncStore`, `JsonRemovalLog` |
 
-`SaveIdeasApplication` crea y conecta las implementaciones en Android; `Main.kt`, en Windows.
+`SaveIdeasApplication` crea y conecta las implementaciones en Android, salvo `SpeechDictation`, que crea cada actividad; `Main.kt`, en Windows.
 
 ## Estado y guardado
 
@@ -53,6 +54,7 @@ La entrada de Windows está en `notebook/src/desktopMain`. La conexión con Supa
 | `IdeaFilters.kt`, `IdeaRows.kt` | Filtros y tarjetas de la lista |
 | `IdeaEditor.kt` | Estado del editor, guardado y confirmaciones |
 | `DetailsEditor.kt`, `ReminderPanel.kt` | Texto con secciones y opciones del recordatorio |
+| `DictationDialog.kt` | Texto que se va oyendo al dictar |
 | `Development.kt` | Envío a desarrollo, su estado, las pruebas a mano y recuadro común de los avisos |
 | `SettingsScreen.kt`, `ConnectionScreen.kt`, `SyncSection.kt` | Ajustes, conexiones y sincronización |
 | `NotebookTheme.kt`, `NotebookControls.kt`, `Chips.kt`, `NotebookIcons.kt` | Colores, texto, controles e iconos |
@@ -65,4 +67,5 @@ La entrada de Windows está en `notebook/src/desktopMain`. La conexión con Supa
 - **Claves.** La clave de Claude y el token de GitHub se cifran con Android Keystore y quedan fuera de las copias de seguridad. No cambies los alias de `KeyCipher.kt`.
 - **Envíos.** Un envío sin resultado conocido no se repite sin confirmación.
 - **Seguimiento.** `IdeaFollowing.kt` decide el estado de una idea enviada a partir de todas sus propuestas. `ProposalNotes.kt` lee los apartados «Probar a mano» y «Necesita al propietario»; si cambian sus títulos, cambia también las instrucciones de la tarea de Claude.
+- **Dictado.** El reconocedor de Android se detiene en cada pausa, y `SpeechDictation` lo reinicia hasta pulsar **Listo**, pasar 20 segundos sin voz o llegar a 5 minutos. Lo dictado va siempre a los detalles; el título se escribe a mano. Sin reconocedor en el dispositivo, el micrófono no aparece.
 - **Privacidad.** Los fallos en segundo plano no se registran, porque el mensaje puede incluir el texto de las ideas.

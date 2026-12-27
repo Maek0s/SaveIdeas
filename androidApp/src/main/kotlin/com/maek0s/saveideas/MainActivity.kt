@@ -21,6 +21,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.inDevelopment
 import com.maek0s.saveideas.reminder.requestReminderPermission
 import com.maek0s.saveideas.ui.SaveIdeasApp
+import com.maek0s.saveideas.voice.SpeechDictation
 import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) open(intent)
         val app = application as SaveIdeasApplication
+        val dictation = SpeechDictation.on(this)
         setContent {
             LaunchedEffect(Unit) {
                 app.notebook.contents.first { contents -> contents?.ideas.orEmpty().any(Idea::inDevelopment) }
@@ -54,6 +56,10 @@ class MainActivity : ComponentActivity() {
                 sync = app.sync.collectAsState().value,
                 pullToSync = true,
                 onDark = ::styleSystemBars,
+                dictation = dictation,
+                openDictatedIdea = if (dictation == null) null else { categoryId, projectId ->
+                    startActivity(NewIdeaActivity.intent(this@MainActivity, categoryId, projectId, dictate = true))
+                },
             )
         }
     }

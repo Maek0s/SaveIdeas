@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.maek0s.saveideas.application.Dictation
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.sync.SyncStatus
@@ -34,7 +35,8 @@ private const val NEW_IDEA = ""
 /**
  * Main notebook screen.
  *
- * [openNewIdea] receives the active category and project so a new idea starts inside the current view.
+ * [openNewIdea] receives the active category and project so a new idea starts inside the current view;
+ * [openDictatedIdea] does the same but starts by listening, and is null where there is no [dictation].
  * [openIdeaId] opens that idea in the editor (e.g. from a reminder notification); [onIdeaOpened] is then called
  * so the caller can forget it; with [openDevelopment] it shows its development instead. [openConversation] is null
  * where conversations cannot be opened. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
@@ -54,6 +56,8 @@ fun SaveIdeasApp(
     sync: SyncAccess? = null,
     pullToSync: Boolean = false,
     onDark: (Boolean) -> Unit = {},
+    dictation: Dictation? = null,
+    openDictatedIdea: ((categoryId: String?, projectId: String?) -> Unit)? = null,
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
@@ -186,6 +190,7 @@ fun SaveIdeasApp(
                     development = development,
                     sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
                     sync = sync,
+                    dictation = dictation,
                 )
             }
             showConnection && (development != null || sync != null) -> {
@@ -388,13 +393,27 @@ fun SaveIdeasApp(
                         Modifier.widthIn(max = 860.dp).fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp),
                         contentAlignment = Alignment.BottomEnd,
                     ) {
-                        NotebookButton("Nueva idea", {
+                        fun create(open: (String?, String?) -> Unit) {
                             model.clearError()
                             completed = false
                             unfinishedOnly = false
                             sentOnly = false
-                            if (openNewIdea == null) openEditor(null) else openNewIdea(activeCategoryId, activeProjectId)
-                        }, Modifier.shadow(8.dp, ControlShape).heightIn(min = 56.dp), enabled = contents != null && !state.busy, icon = Glyph.Plus)
+                            open(activeCategoryId, activeProjectId)
+                        }
+                        val enabled = contents != null && !state.busy
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (openDictatedIdea != null) {
+                                IconAction(
+                                    Glyph.Microphone, "Dictar una idea", { create(openDictatedIdea) },
+                                    Modifier.shadow(8.dp, ControlShape).background(colors.panel, ControlShape).size(56.dp),
+                                    enabled = enabled, tint = colors.text,
+                                )
+                            }
+                            NotebookButton(
+                                "Nueva idea", { create(openNewIdea ?: { _, _ -> openEditor(null) }) },
+                                Modifier.shadow(8.dp, ControlShape).heightIn(min = 56.dp), enabled = enabled, icon = Glyph.Plus,
+                            )
+                        }
                     }
                 }
             }

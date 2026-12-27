@@ -41,7 +41,8 @@ import com.maek0s.saveideas.domain.toggleMarker
 
 /**
  * The content of an idea, written as one note or split into sections. Both views edit the same text, so changing
- * between them loses nothing. [sectionTitles] are the ones the user wants at hand.
+ * between them loses nothing. [sectionTitles] are the ones the user wants at hand. [onDictate] is null where there is
+ * no dictation.
  */
 @Composable
 internal fun DetailsEditor(
@@ -50,6 +51,7 @@ internal fun DetailsEditor(
     sectionTitles: List<String>,
     readOnly: Boolean,
     compact: Boolean,
+    onDictate: (() -> Unit)? = null,
 ) {
     var sectioned by rememberSaveable { mutableStateOf(parseSections(details).sections.isNotEmpty()) }
     // The list buttons follow the last field that had the focus.
@@ -69,6 +71,7 @@ internal fun DetailsEditor(
             minLines = if (text != null) 2 else if (compact) 3 else 9,
             active = activeField == 0, onFocus = { activeField = 0 },
         ) {
+            if (onDictate != null) IconAction(Glyph.Microphone, "Dictar", onDictate, enabled = !readOnly)
             ViewSwitch(sectioned, !readOnly) {
                 sectioned = it
                 activeField = 0

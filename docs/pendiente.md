@@ -22,6 +22,7 @@ Instala encima de la versión anterior, sin desinstalarla, y con una copia del c
 - [ ] Completar una idea y recuperarla con **Volver a ideas**.
 - [ ] Poner un recordatorio y recibir el aviso.
 - [ ] Android: capturar una idea desde el widget.
+- [ ] Android: dictar varias ideas con voz real, con pausas y nombrando un proyecto, desde la lista, el editor y el widget.
 - [ ] Android: enviar una idea a desarrollo, confirmar un segundo envío y ver la conversación.
 - [ ] Android: con la app cerrada, recibir el aviso de una idea enviada y el resumen de las 9:00.
 - [ ] Marcar las pruebas de una idea en Windows y verlas marcadas en Android.

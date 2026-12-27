@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.maek0s.saveideas.application.Delivery
+import com.maek0s.saveideas.application.Dictation
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
@@ -29,6 +30,9 @@ import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.asDraft
+import com.maek0s.saveideas.domain.mentionedProject
+import com.maek0s.saveideas.domain.suggestedProjectName
+import com.maek0s.saveideas.domain.withDictation
 import com.maek0s.saveideas.domain.withoutEmptySections
 import kotlinx.coroutines.launch
 
@@ -67,6 +71,8 @@ internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft): Boolean =
  * In a stored idea only the text waits to be saved; the rest is stored as soon as it changes.
  *
  * With [development], saving a new idea that is ready ends by offering to send it.
+ *
+ * [dictation] is null where there is none; it starts by itself once when [dictateOnOpen] becomes true.
  */
 @Composable
 internal fun IdeaEditor(
@@ -90,6 +96,8 @@ internal fun IdeaEditor(
     development: IdeaDevelopment? = null,
     sectionTitles: List<String> = emptyList(),
     sync: SyncAccess? = null,
+    dictation: Dictation? = null,
+    dictateOnOpen: Boolean = false,
 ) {
     val (busy, error) = state
     val idea = stored ?: opened
@@ -110,6 +118,11 @@ internal fun IdeaEditor(
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<Confirmation?>(null) }
+    var dictatedOnOpen by rememberSaveable { mutableStateOf(false) }
+    // While it listens, what it has heard so far: the screen can be created again in the middle.
+    var heard by rememberSaveable { mutableStateOf<String?>(null) }
+    // The title is not dictated, so it is what comes next.
+    var titleAfterDictation by remember { mutableStateOf(false) }
     val titleFocus = remember { FocusRequester() }
     val editorScroll = rememberScrollState()
     val colors = notebookColors
@@ -140,6 +153,30 @@ internal fun IdeaEditor(
     }
     fun chooseProject(id: String?) = arrange({ projectId = id }) { it.copy(projectId = id) }
 
+    fun startDictation() { dictation?.start(projects.map(IdeaProject::name)) }
+    fun addDictated(text: String) {
+        if (text.isBlank()) return
+        details = details.withDictation(text)
+        titleAfterDictation = title.isBlank()
+        if (stored == null && selectedProjectId == null) mentionedProject(text, projects)?.let { projectId = it.id }
+    }
+    val dictated = dictation?.state?.collectAsState()?.value
+    LaunchedEffect(dictated?.listening, dictated?.text) {
+        if (dictated == null) return@LaunchedEffect
+        if (dictated.listening) {
+            heard = dictated.text
+        } else {
+            heard?.let { addDictated(dictated.text.ifEmpty { it }) }
+            heard = null
+        }
+    }
+    LaunchedEffect(dictateOnOpen) {
+        if (dictateOnOpen && !dictatedOnOpen) {
+            dictatedOnOpen = true
+            startDictation()
+        }
+    }
+
     when (managing) {
         Managing.Categories -> {
             CategoryManager(
@@ -155,6 +192,7 @@ internal fun IdeaEditor(
                 onClose = { model.clearError(); managing = null },
                 handleBack = handleBack, overlay = overlay,
                 startCreating = managing == Managing.NewProject,
+                suggestedName = if (managing == Managing.NewProject) suggestedProjectName(title) else "",
                 onCreated = { chooseProject(it.id) },
             )
             return
@@ -245,6 +283,16 @@ internal fun IdeaEditor(
         }
         null -> Unit
     }
+    if (dictation != null && dictated?.listening == true) {
+        DictationDialog(
+            dictated.text,
+            onStop = dictation::stop,
+            onCancel = {
+                heard = null
+                dictation.cancel()
+            },
+        )
+    }
     if (offered != null) {
         DevelopmentOffer(
             title,
@@ -272,6 +320,12 @@ internal fun IdeaEditor(
             LaunchedEffect(focusTitleOnOpen, busy) {
                 if (focusTitleOnOpen && !busy && !titleFocusedOnOpen) {
                     titleFocusedOnOpen = titleFocus.requestFocus()
+                }
+            }
+            LaunchedEffect(titleAfterDictation) {
+                if (titleAfterDictation) {
+                    titleFocus.requestFocus()
+                    titleAfterDictation = false
                 }
             }
             // Closed, each one takes a word; only the one being changed shows its options.
@@ -350,7 +404,11 @@ internal fun IdeaEditor(
                     }
                 }
             }
-            DetailsEditor(details, onChange = { details = it }, sectionTitles, readOnly = busy, compact = overlay)
+            DetailsEditor(
+                details, onChange = { details = it }, sectionTitles, readOnly = busy, compact = overlay,
+                onDictate = if (dictation == null) null else ::startDictation,
+            )
+            EditorError(dictated?.problem?.message)
             if (confirm == null) EditorError(error)
             if (offered == null && (onComplete != null || onDelete != null)) {
                 if (completion != null) NotebookText(completionText(completion))

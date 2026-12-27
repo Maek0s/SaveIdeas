@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.maek0s.saveideas.application.Dictation
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.domain.Appearance
@@ -13,8 +14,17 @@ import com.maek0s.saveideas.domain.ReminderPreset
 
 /** Editor shown over the home screen from the Android widget; it can pick or create a project too. */
 @Composable
-fun QuickCaptureApp(notebook: IdeaNotebook, onFinish: () -> Unit, onReminderChosen: () -> Unit = {}) {
-    IdeaCreationApp(notebook, onFinish, overlay = true, onReminderChosen = onReminderChosen)
+fun QuickCaptureApp(
+    notebook: IdeaNotebook,
+    onFinish: () -> Unit,
+    onReminderChosen: () -> Unit = {},
+    dictation: Dictation? = null,
+    dictateOnOpen: Boolean = false,
+) {
+    IdeaCreationApp(
+        notebook, onFinish,
+        overlay = true, onReminderChosen = onReminderChosen, dictation = dictation, dictateOnOpen = dictateOnOpen,
+    )
 }
 
 @Composable
@@ -28,6 +38,8 @@ fun NewIdeaApp(
     development: IdeaDevelopment? = null,
     sync: SyncAccess? = null,
     onDark: (Boolean) -> Unit = {},
+    dictation: Dictation? = null,
+    dictateOnOpen: Boolean = false,
 ) {
     IdeaCreationApp(
         notebook, onFinish,
@@ -38,6 +50,8 @@ fun NewIdeaApp(
         development = development,
         sync = sync,
         onDark = onDark,
+        dictation = dictation,
+        dictateOnOpen = dictateOnOpen,
     )
 }
 
@@ -53,6 +67,8 @@ private fun IdeaCreationApp(
     development: IdeaDevelopment? = null,
     sync: SyncAccess? = null,
     onDark: (Boolean) -> Unit = {},
+    dictation: Dictation? = null,
+    dictateOnOpen: Boolean = false,
 ) {
     val model = remember(notebook) { NotebookModel(notebook) }
     val state by model.state.collectAsState()
@@ -74,7 +90,7 @@ private fun IdeaCreationApp(
             onClose = onFinish,
             onSave = { draft -> model.save(draft, opened?.id, opened)?.also { opened = it } },
             onDelete = null,
-            focusTitleOnOpen = overlay && (contents != null || state.error != null),
+            focusTitleOnOpen = overlay && !dictateOnOpen && (contents != null || state.error != null),
             initialCategoryIds = initialCategoryIds,
             initialProjectId = initialProjectId,
             defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
@@ -84,6 +100,9 @@ private fun IdeaCreationApp(
             development = development,
             sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
             sync = sync,
+            dictation = dictation,
+            // The names of the projects help to recognize them.
+            dictateOnOpen = dictateOnOpen && contents != null,
         )
     }
 }
