@@ -8,10 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
@@ -22,21 +18,6 @@ import com.maek0s.saveideas.domain.filterIdeas
 import kotlinx.coroutines.launch
 
 private const val NEW_IDEA = ""
-
-// Saveable form of ProjectFilter: null = all ideas, NO_PROJECT = ideas without a project, else a project id.
-private const val NO_PROJECT = ""
-
-private fun projectFilterOf(key: String?): ProjectFilter = when (key) {
-    null -> ProjectFilter.All
-    NO_PROJECT -> ProjectFilter.Unassigned
-    else -> ProjectFilter.Only(key)
-}
-
-private fun ProjectFilter.key(): String? = when (this) {
-    ProjectFilter.All -> null
-    ProjectFilter.Unassigned -> NO_PROJECT
-    is ProjectFilter.Only -> projectId
-}
 
 /**
  * Main notebook screen.
@@ -221,64 +202,26 @@ fun SaveIdeasApp(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
                     ) {
                         item(key = "tools") {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.weight(1f)) {
-                                    NotebookField(
-                                        value = query,
-                                        onValueChange = { query = it },
-                                        label = "Buscar ideas",
-                                        placeholder = "Buscar ideas",
-                                        modifier = Modifier.fillMaxWidth(),
-                                        visibleLabel = false,
-                                        leading = Glyph.Search,
-                                        onClear = if (query.isEmpty()) null else { { query = "" } },
-                                    )
-                                }
-                                IconAction(Glyph.Star, "Solo favoritas", { favorites = !favorites }, checked = favorites)
-                                NotebookButton("Categorías", {
-                                    model.clearError()
-                                    showCategories = true
-                                }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet)
-                            }
-                            // Wraps instead of squeezing the heading, which would break its words with large text.
-                            FlowRow(
-                                Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                NotebookText(heading, Modifier.semantics { heading() }, role = TextRole.Section, maxLines = 2)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (contents != null) {
-                                        NotebookText(filtered.size.toString(), role = TextRole.Small, color = notebookColors.secondary)
-                                    }
-                                    if (completed) {
-                                        IconAction(Glyph.Close, "Ver las ideas pendientes", { completed = false })
-                                    } else if (activeProject != ProjectFilter.All) {
-                                        IconAction(Glyph.Close, "Ver todas las ideas", { projectKey = null })
-                                    }
-                                }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                                    NotebookButton("Proyectos", {
-                                        model.clearError()
-                                        showProjects = true
-                                    }, enabled = contents != null && !state.busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
-                                }
-                            }
-                            if (activeCategory != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.weight(1f, fill = false)) { CategoryChips(listOf(activeCategory)) }
-                                    IconAction(Glyph.Close, "Quitar filtro de categoría", { categoryFilter = null })
-                                }
-                            }
-                            if (!completed && (unfinishedOnly || unfinishedCount > 0)) {
-                                CategoryOption(
-                                    "Por terminar ($unfinishedCount)", unfinishedOnly, multiple = true, enabled = true,
-                                ) { unfinishedOnly = !unfinishedOnly }
-                            }
-                            NotebookDivider()
+                            IdeaListHeader(
+                                query = query,
+                                onQueryChange = { query = it },
+                                favorites = favorites,
+                                onFavoritesChange = { favorites = it },
+                                actionsEnabled = contents != null && !state.busy,
+                                onShowCategories = { model.clearError(); showCategories = true },
+                                onShowProjects = { model.clearError(); showProjects = true },
+                                heading = heading,
+                                count = if (contents == null) null else filtered.size,
+                                completed = completed,
+                                onShowPending = { completed = false },
+                                projectFiltered = activeProject != ProjectFilter.All,
+                                onClearProject = { projectKey = null },
+                                activeCategory = activeCategory,
+                                onClearCategory = { categoryFilter = null },
+                                unfinishedOnly = unfinishedOnly,
+                                unfinishedCount = unfinishedCount,
+                                onUnfinishedOnlyChange = { unfinishedOnly = it },
+                            )
                         }
                         if (state.error != null) {
                             item(key = "error") {
@@ -336,14 +279,5 @@ fun SaveIdeasApp(
                 }
             }
         }
-    }
-}
-
-/** A problem shown above the ideas, followed by the button that solves it, if any. */
-@Composable
-private fun ListIssue(message: String, action: @Composable () -> Unit) {
-    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        NotebookText(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = notebookColors.danger)
-        action()
     }
 }
