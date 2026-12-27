@@ -26,6 +26,13 @@ internal const val CATEGORY_NAME_LIMIT = 48
 internal const val PROJECT_NAME_LIMIT = 48
 internal const val SECTION_TITLE_LIMIT = 48
 
+/** The [title] of an idea as the name of its new project, without its last words if they do not fit. */
+internal fun suggestedProjectName(title: String): String {
+    val name = title.trim()
+    if (name.length <= PROJECT_NAME_LIMIT) return name
+    return name.take(PROJECT_NAME_LIMIT + 1).substringBeforeLast(' ', name.take(PROJECT_NAME_LIMIT)).trimEnd()
+}
+
 internal fun categoryName(input: String, existing: List<IdeaCategory>): String =
     uniqueName(input, existing.map(IdeaCategory::name), CATEGORY_NAME_LIMIT, "la categoría", "una categoría", ::InvalidCategoryName)
 

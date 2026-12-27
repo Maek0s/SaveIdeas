@@ -1,8 +1,9 @@
 <resources>
     <string name="capture_widget_title">Capturar idea</string>
     <string name="capture_widget_action">Nueva idea</string>
+    <string name="capture_widget_dictate">Dictar una idea</string>
     <string name="capture_widget_brand">SaveIdeas</string>
-    <string name="capture_widget_description">Abre el editor para escribir y guardar una idea rápidamente.</string>
+    <string name="capture_widget_description">Abre el editor para escribir o dictar una idea y guardarla rápidamente.</string>
     <color name="capture_widget_surface">#FFFFFF</color>
     <color name="capture_widget_border">#D0D0D4</color>
     <color name="capture_widget_text">#1C1D20</color>

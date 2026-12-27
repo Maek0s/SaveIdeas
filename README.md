@@ -31,9 +31,10 @@ macOS sigue previsto para una fase posterior.
 ## Tu cuaderno
 
 - **Captura.** Pulsa **Nueva idea** y escribe un título. Puedes añadir detalles y marcar varias categorías en el mismo editor.
+- **Dicta.** En Android, pulsa el micrófono de la lista, del editor o del widget y cuenta tu idea; puedes hacer pausas. Al pulsar **Listo**, lo que has dicho pasa a los detalles y solo te queda escribir el título. Si nombras uno de tus proyectos, queda elegido. Revísala y guárdala tú: nada se guarda ni se envía solo.
 - **Estructura.** Escribe los detalles como una nota o divídelos en **Secciones** con los dos iconos que hay bajo el texto. Tú pones el título de cada sección; si repites algunos, guárdalos en **Ajustes → Secciones sugeridas** y los tendrás a un toque. Con los iconos de lista y de casilla creas listas, que continúan al pulsar Intro.
 - **Déjala a medias.** Pulsa **Preparada**, arriba en el editor, para cambiar la idea a **Por terminar** y recupérala con el filtro del mismo nombre cuando quieras acabarla o refinarla.
-- **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, y filtra por él en el cuaderno para ver solo sus ideas. Cada proyecto tiene su color, que asoma como una pestaña sobre sus ideas. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
+- **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, que te propone como nombre el título de la idea, y filtra por él en el cuaderno para ver solo sus ideas. Cada proyecto tiene su color, que asoma como una pestaña sobre sus ideas. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
 - **Recuérdala más tarde.** En el editor o el widget, pulsa **Recordar** para recibir un aviso con el plazo por defecto (1 día al empezar). Al pulsarlo se despliegan los demás plazos, de 30 minutos a 1 mes, y puedes usar siempre el que elijas. En Android el aviso llega aunque la app esté cerrada; en Windows, mientras SaveIdeas está abierto.
 - **Organiza.** Abre los filtros y pulsa el lápiz de **Categoría** o de **Proyecto** para crear, renombrar y eliminar. Al eliminar una categoría, SaveIdeas retira esa asignación de las ideas asociadas.
 - **Guarda solo lo que escribes.** En una idea ya guardada, **Guardar** aparece cuando cambias el título o el texto. El estado, el proyecto, las categorías y el recordatorio se guardan al tocarlos.
@@ -125,10 +126,11 @@ SaveIdeas funciona sin conexión. Cada instalación mantiene su propio cuaderno,
 | Android | Almacenamiento privado de la aplicación |
 | Windows | `%LOCALAPPDATA%\SaveIdeas\notebook.json` |
 
-Las descargas de esta página solo usan internet en Android y para dos cosas:
+Las descargas de esta página solo usan internet en Android y para tres cosas:
 
 - **Enviar a desarrollo** manda a Claude el identificador interno, el título, los detalles, las categorías y el proyecto de esa idea, sin sus recordatorios ni las demás ideas.
 - **Seguir las ideas enviadas**, si guardas un token, lee la lista de tus repositorios y sus propuestas de cambios. No envía a GitHub nada de tus ideas.
+- **Dictar** usa el reconocimiento de voz de tu móvil, que suele ser el de Google y puede enviarle el audio y los nombres de tus proyectos para reconocerlos mejor. SaveIdeas no guarda el audio y solo escucha mientras se ve **Te escucho**.
 
 La clave de Claude y el token de GitHub se guardan cifrados en el móvil, cada uno por separado.
 

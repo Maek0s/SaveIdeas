@@ -2,6 +2,8 @@ package com.maek0s.saveideas
 
 import com.maek0s.saveideas.application.IdeaNotebook
 import com.maek0s.saveideas.application.IdeaRepository
+import com.maek0s.saveideas.domain.PROJECT_NAME_LIMIT
+import com.maek0s.saveideas.domain.suggestedProjectName
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
@@ -164,6 +166,14 @@ class NotebookTest {
         assertEquals(listOf(app.copy(name = "Recetario")), after.projects)
         assertEquals(2, after.ideas.size)
         assertEquals(listOf(moved.copy(projectId = null)), filterIdeas(after.ideas, "", false, project = ProjectFilter.Unassigned))
+    }
+
+    @Test
+    fun aProjectCanTakeItsNameFromTheTitle() {
+        assertEquals("App de recetas", suggestedProjectName(" App de recetas "))
+        assertEquals("", suggestedProjectName(""))
+        assertEquals("Una app para guardar las recetas de la familia", suggestedProjectName("Una app para guardar las recetas de la familia numerosa"))
+        assertEquals(PROJECT_NAME_LIMIT, suggestedProjectName("a".repeat(140)).length)
     }
 
     @Test

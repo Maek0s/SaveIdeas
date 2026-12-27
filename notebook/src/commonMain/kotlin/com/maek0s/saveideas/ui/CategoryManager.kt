@@ -90,6 +90,7 @@ internal fun ProjectManager(
     handleBack: NotebookBackHandler,
     overlay: Boolean = false,
     startCreating: Boolean = false,
+    suggestedName: String = "",
     onCreated: (IdeaProject) -> Unit = {},
 ) {
     val created by rememberUpdatedState(onCreated)
@@ -116,6 +117,7 @@ internal fun ProjectManager(
         spec, projects.map { NamedEntry(it.id, it.name) }, state, model, onClose, handleBack, overlay,
         initialAction = if (startCreating) NameAction.Create else null,
         closeAfterCreate = startCreating,
+        initialName = suggestedName,
     )
 }
 
@@ -162,12 +164,13 @@ private fun NameManager(
     overlay: Boolean,
     initialAction: NameAction? = null,
     closeAfterCreate: Boolean = false,
+    initialName: String = "",
 ) {
     val colors = notebookColors
     val scope = rememberCoroutineScope()
     var action by rememberSaveable { mutableStateOf(initialAction) }
     var targetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var draftName by rememberSaveable { mutableStateOf("") }
+    var draftName by rememberSaveable { mutableStateOf(initialName) }
     val target = entries.find { it.id == targetId }
     val title = when (action) {
         NameAction.Create -> spec.createTitle

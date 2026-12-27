@@ -31,9 +31,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
@@ -166,6 +168,9 @@ internal fun NotebookField(
 ) {
     val colors = notebookColors
     var focused by remember { mutableStateOf(false) }
+    // A text that is already there is continued from its end.
+    var edited by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val field = if (edited.text == value) edited else edited.copy(text = value)
     val shape = ControlShape
     val outline = when {
         issue != null -> colors.danger
@@ -178,8 +183,11 @@ internal fun NotebookField(
         if (visibleLabel) NotebookText(label, Modifier.clearAndSetSemantics { }, role = TextRole.Action)
 
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = field,
+            onValueChange = { typed ->
+                edited = typed
+                if (typed.text != value) onValueChange(typed.text)
+            },
             modifier = modifier.onFocusChanged { focused = it.isFocused }.semantics(mergeDescendants = true) {
                 contentDescription = label
                 if (issue != null) error(issue)

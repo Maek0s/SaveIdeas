@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
-internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell, Filter, Settings, Forward, Link, Tag, Note, Sections, Bullets, Checkbox, Send, Clock, Contrast }
+internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell, Filter, Settings, Forward, Link, Tag, Note, Sections, Bullets, Checkbox, Send, Clock, Contrast, Microphone }
 
 @Composable
 internal fun NotebookLogo() {
@@ -53,6 +53,12 @@ internal fun Mark(
                     line(9f, 4f, 9f, 20f)
                     line(12.5f, 9f, 15.5f, 9f)
                     line(12.5f, 13f, 15.5f, 13f)
+                }
+                Glyph.Microphone -> {
+                    drawRoundRect(color, Offset(9f, 3f), Size(6f, 11f), CornerRadius(3f), style = stroke)
+                    drawArc(color, 0f, 180f, useCenter = false, Offset(5.5f, 4.5f), Size(13f, 13f), style = stroke)
+                    line(12f, 17.5f, 12f, 21f)
+                    line(9f, 21f, 15f, 21f)
                 }
                 Glyph.Contrast -> {
                     drawCircle(color, 8f, Offset(12f, 12f), style = stroke)
