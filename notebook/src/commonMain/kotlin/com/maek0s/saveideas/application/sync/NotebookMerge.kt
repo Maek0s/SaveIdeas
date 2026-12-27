@@ -3,7 +3,11 @@ package com.maek0s.saveideas.application.sync
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.IdeaProgress
+import com.maek0s.saveideas.domain.ManualCheck
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.completed
+import com.maek0s.saveideas.domain.completedIfTested
 import com.maek0s.saveideas.domain.searchKey
 import kotlinx.serialization.json.JsonObject
 
@@ -57,7 +61,10 @@ internal fun merge(
     val ideas = local.ideas.mapNotNull { mergeIdea(SyncKey(SyncKind.Idea, it.id), it) } +
         received.keys.filter { it.kind == SyncKind.Idea && it.id !in storedIds }.mapNotNull { mergeIdea(it, null) }
     return local.copy(
-        ideas = (ideas + copies).map { if (it.completion != null) it.copy(remindAt = null, unfinished = false) else it },
+        ideas = (ideas + copies).map { idea ->
+            // What was left to try may have been done between the two devices.
+            idea.completion?.let(idea::completed) ?: idea.completedIfTested(now)
+        },
         categories = categories.current.map { (id, name) -> IdeaCategory(id, name) },
         projects = projects.current.map { (id, name) -> IdeaProject(id, name) },
     )
@@ -98,8 +105,11 @@ internal fun Idea.asCopy(id: String, now: Long) = Idea(
     legacyTags = legacyTags,
 )
 
-/** A reminder that fired is not an edit; changing it in the editor also changes [Idea.updatedAt]. */
-private fun Idea.isEditOf(base: Idea) = copy(remindAt = null) != base.copy(remindAt = null)
+/**
+ * A reminder that fired is not an edit; changing it in the editor also changes [Idea.updatedAt]. Nor is what was
+ * learnt of its development, which would bring back an idea deleted elsewhere.
+ */
+private fun Idea.isEditOf(base: Idea) = copy(remindAt = null, progress = null) != base.copy(remindAt = null, progress = null)
 
 /** When both sides changed a value, the one that reached the server first stays. */
 internal fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == base) local else remote
@@ -108,6 +118,16 @@ internal fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == bas
 private fun mergeReminder(base: Long?, local: Long?, remote: Long?, now: Long): Long? {
     val firedThere = remote == null && base != null && base <= now
     return if (firedThere && local != base) local else mergeValue(base, local, remote)
+}
+
+/** What was tried on each side counts, if both have the same things to try. */
+private fun mergeProgress(base: IdeaProgress?, local: IdeaProgress?, remote: IdeaProgress?): IdeaProgress? {
+    if (local == null || remote == null || local.copy(checks = remote.checks) != remote) return mergeValue(base, local, remote)
+    fun done(progress: IdeaProgress?, text: String) = progress?.checks?.find { it.text == text }?.done == true
+    val latest = mergeValue(base, local, remote) ?: remote
+    return latest.copy(checks = latest.checks.map { (text) ->
+        ManualCheck(text, mergeValue(done(base, text), done(local, text), done(remote, text)))
+    })
 }
 
 /** Everything but the text. */
@@ -122,6 +142,12 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Id
             // Both sent it: the latest send stays, and a known one before a doubtful one.
             send(listOf(remote, local).maxWith(compareBy({ it.submission?.sentAt }, { it.unconfirmedSendAt })))
         } else merged(::send)
+    // It belongs to one send, so it goes with the one that stays.
+    val progress = when {
+        local.submission == remote.submission -> mergeProgress(before.progress, local.progress, remote.progress)
+        submission == local.submission -> local.progress
+        else -> remote.progress
+    }
     val (completion, reopenedAt) = merged { it.completion to it.reopenedAt }
     return remote.copy(
         favorite = merged(Idea::favorite),
@@ -135,6 +161,7 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Id
         completion = completion,
         reopenedAt = reopenedAt,
         unfinished = merged(Idea::unfinished),
+        progress = progress,
         legacyTags = merged(Idea::legacyTags),
     )
 }

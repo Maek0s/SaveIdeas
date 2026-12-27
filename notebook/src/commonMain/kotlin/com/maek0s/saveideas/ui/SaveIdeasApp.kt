@@ -26,6 +26,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ProjectFilter
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.filterIdeas
+import com.maek0s.saveideas.domain.inDevelopment
 import kotlinx.coroutines.launch
 
 private const val NEW_IDEA = ""
@@ -35,7 +36,8 @@ private const val NEW_IDEA = ""
  *
  * [openNewIdea] receives the active category and project so a new idea starts inside the current view.
  * [openIdeaId] opens that idea in the editor (e.g. from a reminder notification); [onIdeaOpened] is then called
- * so the caller can forget it. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
+ * so the caller can forget it; with [openDevelopment] it shows its development instead. [openConversation] is null
+ * where conversations cannot be opened. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
  * also be pulled down to synchronize, which is only for touch screens. [onDark] receives whether the app is dark.
  */
 @Composable
@@ -44,10 +46,11 @@ fun SaveIdeasApp(
     openNewIdea: ((categoryId: String?, projectId: String?) -> Unit)? = null,
     onReminderChosen: () -> Unit = {},
     openIdeaId: String? = null,
+    openDevelopment: Boolean = false,
     onIdeaOpened: () -> Unit = {},
     handleBack: NotebookBackHandler = { _, _ -> },
     development: IdeaDevelopment? = null,
-    openConversation: (String) -> Unit = {},
+    openConversation: ((String) -> Unit)? = null,
     sync: SyncAccess? = null,
     pullToSync: Boolean = false,
     onDark: (Boolean) -> Unit = {},
@@ -62,6 +65,7 @@ fun SaveIdeasApp(
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var unfinishedOnly by rememberSaveable { mutableStateOf(false) }
+    var sentOnly by rememberSaveable { mutableStateOf(false) }
     // Which editor is open; it stays the same when a new idea is stored or the editor goes on with a copy.
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -88,13 +92,17 @@ fun SaveIdeasApp(
         if (it is ProjectFilter.Only && it.projectId !in projectIndex) ProjectFilter.All else it
     }
     val activeProjectId = (activeProject as? ProjectFilter.Only)?.projectId
-    val pendingIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly) {
-        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly = unfinishedOnly)
+    val pendingIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly, sentOnly) {
+        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly = unfinishedOnly, sentOnly = sentOnly)
     }
     // Counted within the current view, so the number matches what the filter will show.
     val unfinishedCount = remember(ideas, query, favorites, activeCategoryId, activeProject) {
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly = true).size
     }
+    val sentCount = remember(ideas, query, favorites, activeCategoryId, activeProject) {
+        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, sentOnly = true).size
+    }
+    val waiting = remember(ideas) { waitingSummary(ideas) }
     val completedIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, completed = true)
     }
@@ -113,11 +121,14 @@ fun SaveIdeasApp(
         ProjectFilter.Unassigned -> "Sin proyecto"
         is ProjectFilter.Only -> projectIndex[activeProject.projectId]
     }
-    // Completed ideas do not show whether they are unfinished, so that filter is not for them.
-    val filters = IdeaFilters(favorites, unfinishedOnly && !completed, activeCategoryId, activeProject)
+    // Completed ideas are neither unfinished nor in development, so those filters are not for them.
+    val filters = IdeaFilters(favorites, unfinishedOnly && !completed, activeCategoryId, activeProject, sentOnly && !completed)
     fun filterBy(chosen: IdeaFilters) {
         favorites = chosen.favorites
-        if (!completed) unfinishedOnly = chosen.unfinished
+        if (!completed) {
+            unfinishedOnly = chosen.unfinished
+            sentOnly = chosen.sent
+        }
         categoryFilter = chosen.categoryId
         projectKey = chosen.project.key()
     }
@@ -133,8 +144,9 @@ fun SaveIdeasApp(
             val idea = ideas.find { it.id == openIdeaId }
             if (idea != null && editorId == null) {
                 manageCategories = false; manageProjects = false
-                showSettings = false; showConnection = false; manageSections = false; developingId = null
-                openEditor(idea)
+                showSettings = false; showConnection = false; manageSections = false
+                developingId = idea.id.takeIf { openDevelopment }
+                if (!openDevelopment) openEditor(idea)
             }
             onIdeaOpened()
         }
@@ -224,11 +236,14 @@ fun SaveIdeasApp(
                 val connected = development?.settings?.address?.collectAsState()?.value != null
                 val deliveries = development?.deliveries?.collectAsState()?.value.orEmpty()
                 val developing = ideas.find { it.id == developingId }
-                if (development != null && developing != null) {
+                if (developing != null) {
                     DevelopmentDialog(
                         developing, development,
                         onConnection = { developingId = null; openConnection() },
                         openConversation = openConversation,
+                        onCheck = { text, done -> scope.launch { model.setManualCheck(developing.id, text, done) } },
+                        onComplete = { scope.launch { if (model.complete(developing.id)) developingId = null } },
+                        error = state.error,
                         onClose = { developingId = null },
                     )
                 }
@@ -267,6 +282,7 @@ fun SaveIdeasApp(
                                             FilterPanel(
                                                 filters, ::filterBy, categories, projects, inks,
                                                 unfinishedCount = unfinishedCount.takeUnless { completed },
+                                                sentCount = sentCount.takeUnless { completed || sentCount == 0 && !sentOnly },
                                                 enabled = !state.busy,
                                                 onManageProjects = { model.clearError(); manageProjects = true },
                                                 onManageCategories = { model.clearError(); manageCategories = true },
@@ -319,6 +335,11 @@ fun SaveIdeasApp(
                                     }
                                 }
                             }
+                            if (waiting != null && !completed && !sentOnly) {
+                                item(key = "waiting") {
+                                    WaitingRow(waiting, !state.busy) { query = ""; filterBy(IdeaFilters(sent = true)) }
+                                }
+                            }
                             if (contents == null && state.error == null) {
                                 item(key = "loading") {
                                     NotebookText("Abriendo el cuaderno…", Modifier.padding(vertical = 16.dp))
@@ -333,6 +354,7 @@ fun SaveIdeasApp(
                                         completedView = completed,
                                         anyCompleted = completedIdeas.isNotEmpty(),
                                         unfinishedOnly = filters.unfinished,
+                                        sentOnly = filters.sent,
                                     )
                                     EmptyNotebook(title, hint)
                                 }
@@ -347,8 +369,11 @@ fun SaveIdeasApp(
                                     project = idea.projectId?.let(projectIndex::get),
                                     projectInk = idea.projectId?.let(inks::get),
                                     delivery = deliveries[idea.id],
-                                    onDevelopment = if (development != null && showsDevelopment(idea, connected, deliveries[idea.id])) {
-                                        { developingId = idea.id }
+                                    onDevelopment = if (
+                                        if (development == null) idea.inDevelopment
+                                        else showsDevelopment(idea, connected, deliveries[idea.id])
+                                    ) {
+                                        { model.clearError(); developingId = idea.id }
                                     } else null,
                                 )
                             }
@@ -367,6 +392,7 @@ fun SaveIdeasApp(
                             model.clearError()
                             completed = false
                             unfinishedOnly = false
+                            sentOnly = false
                             if (openNewIdea == null) openEditor(null) else openNewIdea(activeCategoryId, activeProjectId)
                         }, Modifier.shadow(8.dp, ControlShape).heightIn(min = 56.dp), enabled = contents != null && !state.busy, icon = Glyph.Plus)
                     }

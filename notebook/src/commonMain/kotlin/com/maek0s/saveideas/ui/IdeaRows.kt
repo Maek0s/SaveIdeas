@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.Delivery
+import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.ProjectFilter
@@ -40,8 +41,10 @@ internal fun emptyNotebookTexts(
     completedView: Boolean,
     anyCompleted: Boolean,
     unfinishedOnly: Boolean = false,
+    sentOnly: Boolean = false,
 ): Pair<String, String> = when {
     searching -> "No hay coincidencias" to "Prueba con otro término."
+    sentOnly -> "No hay ideas en desarrollo en esta vista" to "Quita el filtro para ver las demás."
     unfinishedOnly -> "No hay ideas por terminar en esta vista" to "Quita el filtro para ver las demás."
     categoryFiltered -> "No hay ideas en esta vista" to "Cambia el filtro o asigna esta categoría a una idea."
     project != ProjectFilter.All -> "No hay ideas en esta vista" to when {
@@ -170,7 +173,7 @@ internal fun IdeaCard(
                         delivery == Delivery.Sending -> Badge("Enviando…", colors.development)
                         visibleFailure(idea.unconfirmedSendAt != null, delivery) != null ->
                             Badge("Envío sin completar", Ink(colors.danger, colors.dangerSurface))
-                        idea.submission != null -> Badge("En desarrollo", colors.development)
+                        idea.submission != null -> Badge(developmentLabel(idea), developmentInk(idea, colors))
                     }
                     idea.remindAt?.let { Badge(reminderMoment(it), Ink(colors.text, colors.well), Glyph.Bell) }
                     for (category in categories) Badge(category, Ink(colors.secondary, colors.well))
@@ -181,9 +184,12 @@ internal fun IdeaCard(
                 IconAction(Glyph.Star, "Favorita: ${idea.title}", onFavorite, enabled = enabled, checked = idea.favorite)
                 if (onDevelopment != null) {
                     val sent = idea.submission != null
+                    val testing = idea.progress?.stage == DevelopmentStage.Testing
                     IconAction(
-                        Glyph.Send, "${if (sent) "Ver el desarrollo de" else "Enviar a desarrollo"}: ${idea.title}", onDevelopment,
-                        enabled = enabled, tint = if (sent) colors.development.text else null, filled = sent,
+                        if (testing) Glyph.Checkbox else Glyph.Send,
+                        "${if (sent) "Ver el desarrollo de" else "Enviar a desarrollo"}: ${idea.title}", onDevelopment,
+                        enabled = enabled, tint = if (sent) developmentInk(idea, colors).text else null,
+                        filled = sent && !testing,
                     )
                 }
             }

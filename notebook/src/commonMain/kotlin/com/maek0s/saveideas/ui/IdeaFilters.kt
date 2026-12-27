@@ -33,9 +33,10 @@ internal data class IdeaFilters(
     val unfinished: Boolean = false,
     val categoryId: String? = null,
     val project: ProjectFilter = ProjectFilter.All,
+    val sent: Boolean = false,
 ) {
     val count: Int
-        get() = listOf(favorites, unfinished, categoryId != null, project != ProjectFilter.All).count { it }
+        get() = listOf(favorites, unfinished, sent, categoryId != null, project != ProjectFilter.All).count { it }
 }
 
 /** Opens and closes the filters, and says how many are in use. */
@@ -81,6 +82,8 @@ internal fun FilterPanel(
     inks: Map<String, Ink>,
     /** Null where unfinished ideas cannot be told apart. */
     unfinishedCount: Int?,
+    /** Null where no idea can be in development. */
+    sentCount: Int?,
     enabled: Boolean,
     onManageProjects: () -> Unit,
     onManageCategories: () -> Unit,
@@ -96,6 +99,11 @@ internal fun FilterPanel(
             if (unfinishedCount != null) {
                 FilterChip("Por terminar ($unfinishedCount)", filters.unfinished, enabled, icon = Glyph.Edit, multiple = true) {
                     onChange(filters.copy(unfinished = !filters.unfinished))
+                }
+            }
+            if (sentCount != null) {
+                FilterChip("Enviadas ($sentCount)", filters.sent, enabled, icon = Glyph.Send, multiple = true) {
+                    onChange(filters.copy(sent = !filters.sent))
                 }
             }
         }
@@ -131,6 +139,7 @@ internal fun ActiveFilters(
     Chips {
         if (filters.favorites) RemovableChip("Favoritas") { onChange(filters.copy(favorites = false)) }
         if (filters.unfinished) RemovableChip("Por terminar") { onChange(filters.copy(unfinished = false)) }
+        if (filters.sent) RemovableChip("Enviadas") { onChange(filters.copy(sent = false)) }
         if (project != null) RemovableChip(project, projectInk) { onChange(filters.copy(project = ProjectFilter.All)) }
         if (category != null) RemovableChip(category) { onChange(filters.copy(categoryId = null)) }
     }

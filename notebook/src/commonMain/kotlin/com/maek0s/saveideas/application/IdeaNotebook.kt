@@ -4,6 +4,7 @@ import com.maek0s.saveideas.application.sync.RemovalLog
 import com.maek0s.saveideas.application.sync.SyncKey
 import com.maek0s.saveideas.application.sync.syncKeys
 import com.maek0s.saveideas.domain.Appearance
+import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaCompletion
@@ -13,6 +14,8 @@ import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.categoryName
+import com.maek0s.saveideas.domain.completed
+import com.maek0s.saveideas.domain.completedIfTested
 import com.maek0s.saveideas.domain.projectName
 import com.maek0s.saveideas.domain.sectionTitle
 import kotlin.coroutines.cancellation.CancellationException
@@ -126,23 +129,31 @@ class IdeaNotebook(
         val completion = IdeaCompletion(timestamp())
         contents.copy(
             ideas = contents.ideas.map {
-                if (it.id == id && it.completion == null) it.copy(completion = completion, remindAt = null, unfinished = false) else it
+                if (it.id == id && it.completion == null) it.completed(completion) else it
             },
         )
     }
 
     /**
-     * Completes the sent ideas whose changes were accepted, as [complete] does, and keeps where the proposal is.
-     * Nothing is written when no idea changes.
+     * Brings the sent ideas up to date with all their [proposals], without counting it as an edit: one whose changes
+     * were accepted is completed, unless the user still has something to try. Nothing is written when no idea changes.
      */
-    suspend fun completeAccepted(proposals: List<Proposal>): NotebookContents = updateIfChanged { contents ->
+    suspend fun followProposals(proposals: List<Proposal>): NotebookContents = updateIfChanged { contents ->
         val proposalsByIdea = proposals.groupBy(Proposal::ideaId)
         val now = timestamp()
+        contents.copy(ideas = contents.ideas.map { it.following(proposalsByIdea[it.id].orEmpty(), now) })
+    }
+
+    /**
+     * Marks as [done], or not, what the user had to try, without counting it as an edit; the last one completes the
+     * idea. Nothing changes if it is no longer waiting for that.
+     */
+    suspend fun setManualCheck(id: String, text: String, done: Boolean): NotebookContents = updateIfChanged { contents ->
         contents.copy(ideas = contents.ideas.map { idea ->
-            val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty()) ?: return@map idea
-            // GitHub sets mergedAt: with this clock behind, reopening could look earlier than the acceptance it undoes.
-            val completedAt = maxOf(now, accepted.mergedAt ?: now)
-            idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null, unfinished = false)
+            val progress = idea.progress
+            if (idea.id != id || progress?.stage != DevelopmentStage.Testing) return@map idea
+            val checks = progress.checks.map { if (it.text == text) it.copy(done = done) else it }
+            idea.copy(progress = progress.copy(checks = checks)).completedIfTested(timestamp())
         })
     }
 
@@ -165,7 +176,7 @@ class IdeaNotebook(
         val submission = IdeaSubmission(conversationUrl, timestamp())
         contents.copy(
             ideas = contents.ideas.map {
-                if (it.id == id) it.copy(submission = submission, unconfirmedSendAt = null) else it
+                if (it.id == id) it.copy(submission = submission, unconfirmedSendAt = null, progress = null) else it
             },
         )
     }

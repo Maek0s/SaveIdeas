@@ -1,17 +1,25 @@
 package com.maek0s.saveideas.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +30,10 @@ import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.SendFailure
 import com.maek0s.saveideas.application.mayHaveArrived
+import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.ManualCheck
+import com.maek0s.saveideas.domain.needsUser
 
 /** Which button sends the idea; [Resend] may start a second development, so it asks first. */
 internal enum class SendButton { Send, Sending, Resend }
@@ -40,6 +51,55 @@ internal fun visibleFailure(unconfirmed: Boolean, delivery: Delivery?): SendFail
     null -> if (unconfirmed) SendFailure.Unknown else null
 }
 
+/** Where the development of a sent idea is, in a few words. */
+fun developmentLabel(idea: Idea): String {
+    val progress = idea.progress
+    return when {
+        idea.completion != null -> "Completada"
+        progress == null -> "En desarrollo"
+        progress.stage == DevelopmentStage.Checking -> "Comprobando"
+        progress.stage == DevelopmentStage.Testing ->
+            "Por probar (${progress.checks.count(ManualCheck::done)} de ${progress.checks.size})"
+        else -> "Necesita tu atención"
+    }
+}
+
+/** What happens with the development and what the user can do; null when there is nothing to add. */
+fun developmentNotice(idea: Idea): String? {
+    val progress = idea.progress ?: return null
+    return when (progress.stage) {
+        DevelopmentStage.Checking -> "Los cambios están en GitHub y se están comprobando."
+        DevelopmentStage.Stalled -> "La propuesta lleva más de 2 horas sin avanzar. Mira la conversación para saber qué falta."
+        DevelopmentStage.Silent -> "Han pasado más de 3 horas y no hay cambios en GitHub. " +
+            "Mira la conversación: puede que haya terminado o que necesite algo."
+        DevelopmentStage.Blocked -> progress.reason ?: "Claude te necesita para seguir. Mira la conversación."
+        DevelopmentStage.Testing -> "Los cambios ya están aplicados. Marca lo que vayas probando: con lo último, la idea se completa."
+    }
+}
+
+/** What waits for the user in all the [ideas], or null when nothing does. */
+fun waitingSummary(ideas: List<Idea>): String? {
+    val waiting = ideas.filter(Idea::needsUser)
+    val testing = waiting.count { it.progress?.stage == DevelopmentStage.Testing }
+    val attention = waiting.size - testing
+    return listOfNotNull(
+        when (testing) { 0 -> null; 1 -> "1 idea por probar"; else -> "$testing ideas por probar" },
+        when (attention) { 0 -> null; 1 -> "1 necesita tu atención"; else -> "$attention necesitan tu atención" },
+    ).joinToString(" y ").ifEmpty { null }
+}
+
+/** The color of [developmentLabel]. */
+internal fun developmentInk(idea: Idea, colors: NotebookColors): Ink = when (idea.progress?.stage) {
+    null, DevelopmentStage.Checking -> colors.development
+    DevelopmentStage.Testing -> colors.unfinished
+    else -> Ink(colors.danger, colors.dangerSurface)
+}
+
+/** Whether to offer sending the idea; while its changes are checked or tried, its conversation is the place to go on. */
+internal fun canSend(idea: Idea, delivery: Delivery?): Boolean =
+    idea.completion == null && delivery != Delivery.Sending &&
+        idea.progress?.stage != DevelopmentStage.Checking && idea.progress?.stage != DevelopmentStage.Testing
+
 /** Whether saving an idea ends by offering to send it. */
 internal fun offersDevelopment(new: Boolean, unfinished: Boolean, connected: Boolean): Boolean =
     new && !unfinished && connected
@@ -52,27 +112,34 @@ internal fun showsDevelopment(idea: Idea, connected: Boolean, delivery: Delivery
     else -> connected && !idea.unfinished
 }
 
-/** The development of an idea of the list: sends it, says how that went and leads to its conversation. */
+/**
+ * The development of an idea of the list: sends it, says how it goes, keeps what the user tries and leads to its
+ * conversation. Without [development] or [openConversation], this device cannot do that part.
+ */
 @Composable
 internal fun DevelopmentDialog(
     idea: Idea,
-    development: IdeaDevelopment,
+    development: IdeaDevelopment?,
     onConnection: () -> Unit,
-    openConversation: (String) -> Unit,
+    openConversation: ((String) -> Unit)?,
+    onCheck: (String, Boolean) -> Unit,
+    onComplete: () -> Unit,
+    error: String?,
     onClose: () -> Unit,
 ) {
-    val deliveries by development.deliveries.collectAsState()
-    val connected = development.settings.address.collectAsState().value != null
+    val deliveries = development?.deliveries?.collectAsState()?.value.orEmpty()
+    val connected = development?.settings?.address?.collectAsState()?.value != null
     val submission = idea.submission
     val unconfirmed = idea.unconfirmedSendAt != null
     val delivery = deliveries[idea.id]
     val button = sendButton(submission != null, unconfirmed, delivery)
     val failure = visibleFailure(unconfirmed, delivery)
     val again = button == SendButton.Resend
+    val sendable = development != null && canSend(idea, delivery)
     NotebookDialog(
         when {
             button == SendButton.Sending -> "Enviando a desarrollo…"
-            submission != null -> "En desarrollo"
+            submission != null -> developmentLabel(idea)
             else -> "¿Enviar a desarrollo?"
         },
         idea.title, onClose, closeButton = true,
@@ -83,8 +150,21 @@ internal fun DevelopmentDialog(
                     color = notebookColors.danger,
                 )
             }
+            developmentNotice(idea)?.let {
+                NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            idea.progress?.takeIf { it.stage == DevelopmentStage.Testing }?.let { progress ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (check in progress.checks) ManualCheckRow(check) { onCheck(check.text, !check.done) }
+                }
+                NotebookText(
+                    "Si algo falla, díselo a Claude en la conversación.",
+                    role = TextRole.Small, color = notebookColors.secondary,
+                )
+            }
+            EditorError(error)
             if (submission != null) NotebookText("Enviada el ${shortDate(submission.sentAt)}.", color = notebookColors.secondary)
-            if (idea.completion == null && button != SendButton.Sending) {
+            if (sendable) {
                 NotebookText(
                     if (again) "Si la envías de nuevo, Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
                     else "Claude empezará a trabajar en ella en la nube.",
@@ -93,18 +173,61 @@ internal fun DevelopmentDialog(
             }
         },
     ) {
-        if (idea.completion == null && button != SendButton.Sending) {
+        if (idea.needsUser) NotebookButton("Completar", onComplete, style = ActionStyle.Secondary, icon = Glyph.Check)
+        if (sendable) {
             if (connected) {
                 NotebookButton(
                     if (again) "Enviar de nuevo" else "Enviar",
-                    { development.send(idea.id, confirmed = again); onClose() },
+                    { development?.send(idea.id, confirmed = again); onClose() },
                     style = if (submission == null) ActionStyle.Primary else ActionStyle.Secondary, icon = Glyph.Send,
                 )
             } else {
                 NotebookButton("Conexión", onConnection, style = ActionStyle.Secondary, icon = Glyph.Link)
             }
         }
-        if (submission != null) NotebookButton("Ver en Claude", { openConversation(submission.conversationUrl) })
+        if (submission != null && openConversation != null) {
+            NotebookButton("Ver en Claude", { openConversation(submission.conversationUrl) })
+        }
+    }
+}
+
+@Composable
+private fun ManualCheckRow(check: ManualCheck, onToggle: () -> Unit) {
+    val colors = notebookColors
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    Row(
+        Modifier.fillMaxWidth().clip(ControlShape).background(colors.well)
+            .then(if (focused) Modifier.border(2.dp, colors.focus, ControlShape) else Modifier)
+            .toggleable(check.done, interactions, indication = null, role = Role.Checkbox) { onToggle() }
+            .pointerHoverIcon(PointerIcon.Hand).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val shape = RoundedCornerShape(6.dp)
+        Box(
+            Modifier.size(22.dp).clip(shape).background(if (check.done) colors.brand else colors.panel)
+                .border(1.5.dp, if (check.done) colors.brand else colors.fieldLine, shape),
+            contentAlignment = Alignment.Center,
+        ) { if (check.done) Mark(Glyph.Check, colors.onBrand, Modifier.size(16.dp)) }
+        NotebookText(check.text, Modifier.weight(1f), color = if (check.done) colors.secondary else colors.text)
+    }
+}
+
+/** What waits for the user, above the list; it leads to those ideas. */
+@Composable
+internal fun WaitingRow(summary: String, enabled: Boolean, onOpen: () -> Unit) {
+    val ink = notebookColors.unfinished
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(ink.surface).actionRow(enabled, "Ver las ideas enviadas", shape, onOpen)
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Mark(Glyph.Bell, ink.text)
+        NotebookText(summary, Modifier.weight(1f), role = TextRole.Action, color = ink.text)
+        Mark(Glyph.Forward, ink.text)
     }
 }
 

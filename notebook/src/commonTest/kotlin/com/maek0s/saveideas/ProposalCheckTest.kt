@@ -8,9 +8,11 @@ import com.maek0s.saveideas.application.ProposalCheck
 import com.maek0s.saveideas.application.ProposalKeyRejected
 import com.maek0s.saveideas.application.ProposalSettings
 import com.maek0s.saveideas.application.ProposalSource
+import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.IdeaProgress
 import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
 import kotlin.coroutines.cancellation.CancellationException
@@ -107,7 +109,7 @@ class ProposalCheckTest {
         val notebook = notebook(sent, *others.toTypedArray())
 
         val proposals = listOf(accepted("a", 200L, 1), accepted("a", 300L, 2), accepted("a", 250L, 3), accepted("missing", 200L))
-        val contents = notebook.completeAccepted(proposals)
+        val contents = notebook.followProposals(proposals)
 
         val completed = sent.copy(completion = IdeaCompletion(NOW, url(2)), remindAt = null)
         assertEquals(listOf(completed) + others, contents.ideas)
@@ -118,10 +120,10 @@ class ProposalCheckTest {
     @Test
     fun waitsWhileAnotherProposalIsOpen() = runTest {
         val notebook = notebook(idea("a"))
-        val before = notebook.load()
+        val checking = listOf(idea("a").copy(progress = IdeaProgress(DevelopmentStage.Checking, url(2))))
 
-        assertEquals(before, notebook.completeAccepted(listOf(accepted("a", 200L), open("a"))))
-        assertEquals(before, notebook.completeAccepted(listOf(open("a"))))
+        assertEquals(checking, notebook.followProposals(listOf(accepted("a", 200L), open("a"))).ideas)
+        assertEquals(checking, notebook.followProposals(listOf(open("a"))).ideas)
     }
 
     @Test
@@ -132,27 +134,27 @@ class ProposalCheckTest {
         val writes = repository.writes
         val closed = Proposal("a", url(1), open = false, mergedAt = null)
 
-        assertEquals(before, notebook.completeAccepted(listOf(closed)))
-        assertEquals(before, notebook.completeAccepted(emptyList()))
+        assertEquals(before, notebook.followProposals(listOf(closed)))
+        assertEquals(before, notebook.followProposals(emptyList()))
         assertEquals(writes, repository.writes)
 
         // A closed proposal does not hold back an accepted one either.
-        assertEquals(url(3), notebook.completeAccepted(listOf(closed, accepted("a", 200L, 3))).ideas.single().completion?.proposalUrl)
+        assertEquals(url(3), notebook.followProposals(listOf(closed, accepted("a", 200L, 3))).ideas.single().completion?.proposalUrl)
     }
 
     @Test
     fun doesNotCompleteAReopenedIdeaAgain() = runTest {
         var clock = 300L
         val notebook = notebook(idea("a")) { clock }
-        notebook.completeAccepted(listOf(accepted("a", 200L)))
+        notebook.followProposals(listOf(accepted("a", 200L)))
         clock = 400L
         val reopened = notebook.reopen("a")
 
-        assertEquals(reopened, notebook.completeAccepted(listOf(accepted("a", 200L))))
-        assertEquals(reopened, notebook.completeAccepted(listOf(accepted("a", 400L))))
+        assertEquals(reopened, notebook.followProposals(listOf(accepted("a", 200L))))
+        assertEquals(reopened, notebook.followProposals(listOf(accepted("a", 400L))))
 
         clock = 600L
-        val completed = notebook.completeAccepted(listOf(accepted("a", 200L), accepted("a", 401L, 2)))
+        val completed = notebook.followProposals(listOf(accepted("a", 200L), accepted("a", 401L, 2)))
         assertEquals(IdeaCompletion(600L, url(2)), completed.ideas.single().completion)
     }
 
@@ -162,16 +164,16 @@ class ProposalCheckTest {
         var clock = mergedAt - 120_000L
         val notebook = notebook(idea("a")) { clock }
 
-        val completed = notebook.completeAccepted(listOf(accepted("a", mergedAt)))
+        val completed = notebook.followProposals(listOf(accepted("a", mergedAt)))
         assertEquals(IdeaCompletion(mergedAt, url(1)), completed.ideas.single().completion)
         clock += 1_000L
         val reopened = notebook.reopen("a")
         assertNull(reopened.ideas.single().completion)
 
-        assertEquals(reopened, notebook.completeAccepted(listOf(accepted("a", mergedAt))))
+        assertEquals(reopened, notebook.followProposals(listOf(accepted("a", mergedAt))))
 
         val later = listOf(accepted("a", mergedAt), accepted("a", mergedAt + 1, 2))
-        assertEquals(IdeaCompletion(mergedAt + 1, url(2)), notebook.completeAccepted(later).ideas.single().completion)
+        assertEquals(IdeaCompletion(mergedAt + 1, url(2)), notebook.followProposals(later).ideas.single().completion)
     }
 
     @Test
@@ -180,14 +182,14 @@ class ProposalCheckTest {
         val before = notebook.load()
 
         val earlier = listOf(accepted("a", 99L), accepted("a", 100L), accepted("b", 200L), accepted("b", 300L))
-        assertEquals(before, notebook.completeAccepted(earlier))
+        assertEquals(before, notebook.followProposals(earlier))
     }
 
     @Test
     fun completesAnUnconfirmedSendWithAnAcceptedProposal() = runTest {
         val notebook = notebook(idea("a", sentAt = null).copy(unconfirmedSendAt = 100L))
 
-        val completed = notebook.completeAccepted(listOf(accepted("a", 101L)))
+        val completed = notebook.followProposals(listOf(accepted("a", 101L)))
 
         assertEquals(IdeaCompletion(NOW, url(1)), completed.ideas.single().completion)
     }
@@ -197,7 +199,7 @@ class ProposalCheckTest {
         val notebook = notebook(idea("a", sentAt = null), idea("b", sentAt = null).copy(reopenedAt = 50L))
         val before = notebook.load()
 
-        assertEquals(before, notebook.completeAccepted(listOf(accepted("a", 200L), accepted("b", 200L))))
+        assertEquals(before, notebook.followProposals(listOf(accepted("a", 200L), accepted("b", 200L))))
     }
 
     // When to ask
@@ -234,7 +236,8 @@ class ProposalCheckTest {
         checkNow(check)
 
         assertEquals(1, answered)
-        assertEquals(listOf(resent, reopened), notebook.load().ideas)
+        val checking = IdeaProgress(DevelopmentStage.Checking, url(2))
+        assertEquals(listOf(resent, reopened).map { it.copy(progress = checking) }, notebook.load().ideas)
     }
 
     @Test

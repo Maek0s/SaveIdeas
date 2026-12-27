@@ -2,6 +2,7 @@ package com.maek0s.saveideas.github
 
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.application.ProposalKeyRejected
+import com.maek0s.saveideas.domain.ManualCheck
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -57,7 +58,7 @@ class GitHubProposalsTest {
         """{"full_name":"$name","pushed_at":${pushedAt?.let { "\"$it\"" }},"private":true}"""
 
     private fun pull(body: String?, state: String = "open", mergedAt: String? = null, url: String = URL) =
-        """{"html_url":"$url","state":"$state","draft":false,"merged_at":${mergedAt?.let { "\"$it\"" }},"body":${JsonPrimitive(body)}}"""
+        """{"html_url":"$url","state":"$state","draft":false,"updated_at":"$RECENT","merged_at":${mergedAt?.let { "\"$it\"" }},"body":${JsonPrimitive(body)}}"""
 
     private fun answerRepositories(vararg names: String) {
         answers[REPOSITORIES] = json(names.joinToString(",", "[", "]") { repository(it) })
@@ -141,7 +142,7 @@ class GitHubProposalsTest {
         expected.forEach { (body, ideas) ->
             answerPulls(pull(body))
 
-            assertEquals(ideas.map { Proposal(it, URL, open = true, mergedAt = null) }, read(), "$body")
+            assertEquals(ideas.map { Proposal(it, URL, open = true, mergedAt = null, updatedAt = since) }, read(), "$body")
         }
     }
 
@@ -156,12 +157,22 @@ class GitHubProposalsTest {
 
         assertEquals(
             listOf(
-                Proposal(IDEA, URL, open = true, mergedAt = null),
-                Proposal(IDEA, URL, open = false, mergedAt = millis("2026-12-25T10:30:05Z")),
-                Proposal(IDEA, URL, open = false, mergedAt = null),
+                Proposal(IDEA, URL, open = true, mergedAt = null, updatedAt = since),
+                Proposal(IDEA, URL, open = false, mergedAt = millis("2026-12-25T10:30:05Z"), updatedAt = since),
+                Proposal(IDEA, URL, open = false, mergedAt = null, updatedAt = since),
             ),
             read(),
         )
+    }
+
+    @Test
+    fun readsWhatTheUserHasToDo() {
+        answerPulls(pull("## Probar a mano\n- [ ] Abrir\n\n## Necesita al propietario\nFalta algo\n\n[idea:$IDEA]"))
+
+        val proposal = read()?.single()
+
+        assertEquals("Falta algo", proposal?.attention)
+        assertEquals(listOf(ManualCheck("Abrir")), proposal?.checks)
     }
 
     @Test
@@ -221,7 +232,7 @@ class GitHubProposalsTest {
         answers[pulls("usuario/borrado")] = status(404)
         answers[pulls("usuario/proyecto")] = json("[${pull("[idea:$IDEA]")}]")
 
-        assertEquals(listOf(Proposal(IDEA, URL, open = true, mergedAt = null)), read())
+        assertEquals(listOf(Proposal(IDEA, URL, open = true, mergedAt = null, updatedAt = since)), read())
 
         answers[REPOSITORIES] = status(404)
         assertFails("the list of repositories is never missing")
@@ -272,7 +283,7 @@ class GitHubProposalsTest {
             "[${pull(mark, url = "https://github.com.example.com/usuario/proyecto/pull/1")}]",
             "[${pull(mark, url = "https://github.com/usuario/proyecto/pull/1 2")}]",
             "[${pull(mark, mergedAt = "ayer")}]",
-            """[{"html_url":"$URL","merged_at":null,"body":"$mark"}]""",
+            """[{"html_url":"$URL","updated_at":"$RECENT","merged_at":null,"body":"$mark"}]""",
         )
         answerRepositories("usuario/proyecto")
         pulls.forEach { answer ->

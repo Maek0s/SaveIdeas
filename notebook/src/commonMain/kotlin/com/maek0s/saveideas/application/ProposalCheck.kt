@@ -1,9 +1,11 @@
 package com.maek0s.saveideas.application
 
 import com.maek0s.saveideas.domain.Idea
+import com.maek0s.saveideas.domain.ManualCheck
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +20,18 @@ import kotlinx.coroutines.withContext
 private const val CHECK_INTERVAL = 300_000L
 
 /** A change proposal that carries the mark of an idea. */
-data class Proposal(val ideaId: String, val url: String, val open: Boolean, val mergedAt: Long?)
+data class Proposal(
+    val ideaId: String,
+    val url: String,
+    val open: Boolean,
+    val mergedAt: Long?,
+    /** When it last moved; null when that is not known. */
+    val updatedAt: Long? = null,
+    /** What is asked of the user, which may be empty; null when nothing is. */
+    val attention: String? = null,
+    /** What the user should try once it is accepted. */
+    val checks: List<ManualCheck> = emptyList(),
+)
 
 /** Boundary for reading the change proposals of the user's projects. */
 fun interface ProposalSource {
@@ -43,20 +56,7 @@ interface ProposalSettings {
     suspend fun clear()
 }
 
-/** Only a proposal accepted after this moment completes the idea; null when no proposal can complete it. */
-internal fun Idea.awaitingProposalSince(): Long? {
-    if (completion != null || submission == null && unconfirmedSendAt == null) return null
-    return listOfNotNull(submission?.sentAt, unconfirmedSendAt, reopenedAt).max()
-}
-
-/** The latest of the idea's [own] proposals that completes it; null while one is open or none was accepted in time. */
-internal fun Idea.completingProposal(own: List<Proposal>): Proposal? {
-    val since = awaitingProposalSince() ?: return null
-    if (own.any(Proposal::open)) return null
-    return own.filter { it.mergedAt != null && it.mergedAt > since }.maxByOrNull { it.mergedAt ?: since }
-}
-
-/** Completes the sent ideas whose changes were accepted; [scope] must outlive the screen that asks for it. */
+/** Follows the sent ideas through their proposals; [scope] must outlive the screen that asks for it. */
 class ProposalCheck(
     private val notebook: IdeaNotebook,
     private val source: ProposalSource,
@@ -77,10 +77,13 @@ class ProposalCheck(
     val keySaved: StateFlow<Boolean> = settings.saved
     val keyRejected: StateFlow<Boolean> = rejected.asStateFlow()
 
-    /** Asks in the background, unless it is already asking or did so less than five minutes ago. */
-    fun check() {
+    /**
+     * Asks in the background, unless it is already asking or did so less than five minutes ago. Returns what to wait
+     * for, or null when it was already asking.
+     */
+    fun check(): Job? {
         val question = Any()
-        if (current.compareAndSet(null, question)) start(question, ignoreInterval = false)
+        return if (current.compareAndSet(null, question)) start(question, ignoreInterval = false) else null
     }
 
     /** Throws [InvalidConnection]; once the key is saved, asks with it without waiting for the interval. */
@@ -102,17 +105,15 @@ class ProposalCheck(
         rejected.value = false
     }
 
-    private fun start(question: Any, ignoreInterval: Boolean) {
-        scope.launch {
-            try {
-                ask(question, ignoreInterval)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Offline, a limit or a notebook that cannot be saved: the ideas stay pending for the next check.
-            } finally {
-                current.compareAndSet(question, null)
-            }
+    private fun start(question: Any, ignoreInterval: Boolean): Job = scope.launch {
+        try {
+            ask(question, ignoreInterval)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Offline, a limit or a notebook that cannot be saved: the ideas stay pending for the next check.
+        } finally {
+            current.compareAndSet(question, null)
         }
     }
 
@@ -138,7 +139,7 @@ class ProposalCheck(
                 lastAskedAt = previouslyAskedAt
             } else {
                 rejected.value = false
-                notebook.completeAccepted(proposals)
+                notebook.followProposals(proposals)
             }
         }
     }
