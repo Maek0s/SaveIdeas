@@ -12,6 +12,7 @@ El detalle de cada versión publicada está en [GitHub Releases](https://github.
 - Los avisos de cambios sin guardar y de eliminar salen centrados, y el primero también deja guardar.
 - En Android, las ideas se envían a desarrollo desde la lista o al guardarlas.
 - Las ideas enviadas muestran si se están comprobando, si necesitan tu atención o qué te queda por probar, y tienen su propio filtro.
+- La primera versión de un proyecto nuevo también se sigue: aparece como **Por probar** cuando su repositorio tiene código.
 - Android avisa cuando una idea enviada te necesita y, a las 9:00, resume lo pendiente si hay algo.
 - Sincronización entre Android y Windows con un Supabase propio, solo en compilaciones personales.
 - Cada propuesta de cambios se prueba y compila en GitHub.
