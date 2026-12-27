@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -14,9 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -29,8 +26,6 @@ import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
 import kotlinx.coroutines.launch
-
-private enum class Confirmation { Discard, Delete, Resend }
 
 private enum class Managing { Categories, Projects, NewProject, Connection }
 
@@ -207,85 +202,19 @@ internal fun IdeaEditor(
                     }
                 }
                 DetailsEditor(details, onChange = { details = it }, readOnly = busy, compact = overlay)
-                if (completion == null) {
-                    EditorCard("Estado") {
-                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CategoryOption("Preparada", !unfinished, multiple = false, enabled = !busy, fill = false) {
-                                unfinished = false
-                            }
-                            CategoryOption("Por terminar", unfinished, multiple = false, enabled = !busy, fill = false) {
-                                unfinished = true
-                            }
-                        }
-                        if (unfinished) {
-                            NotebookText(
-                                "La encontrarás en el filtro «Por terminar» para acabarla o refinarla.",
-                                role = TextRole.Small, color = colors.secondary,
-                            )
-                        }
-                    }
-                }
-                EditorCard("Organización") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NotebookText("Proyecto", role = TextRole.Action)
-                            Row {
-                                NotebookButton("Nuevo proyecto", {
-                                    model.clearError()
-                                    managing = Managing.NewProject
-                                }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Plus)
-                                if (projects.isNotEmpty()) {
-                                    IconAction(Glyph.Folder, "Administrar proyectos", {
-                                        model.clearError()
-                                        managing = Managing.Projects
-                                    }, enabled = !busy)
-                                }
-                            }
-                        }
-                        FlowRow(
-                            Modifier.selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            CategoryOption("Sin proyecto", selectedProjectId == null, multiple = false, enabled = !busy, fill = false) {
-                                projectId = null
-                            }
-                            for (project in projects) {
-                                CategoryOption(project.name, project.id == selectedProjectId, multiple = false, enabled = !busy, fill = false) {
-                                    projectId = project.id
-                                }
-                            }
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NotebookText("Categorías", role = TextRole.Action)
-                            NotebookButton("Administrar categorías", {
-                                model.clearError()
-                                managing = Managing.Categories
-                            }, enabled = !busy, style = ActionStyle.Quiet, icon = Glyph.Folder)
-                        }
-                        if (categories.isEmpty()) {
-                            NotebookText("Aún no hay categorías.", role = TextRole.Small, color = colors.secondary)
-                        } else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (category in categories) {
-                                    CategoryOption(category.name, category.id in selectedIds, multiple = true, enabled = !busy) {
-                                        categoryIds = if (category.id in selectedIds) selectedIds - category.id else selectedIds + category.id
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                if (completion == null) StatusCard(unfinished, busy) { unfinished = it }
+                OrganizationCard(
+                    categories = categories,
+                    projects = projects,
+                    selectedCategoryIds = selectedIds,
+                    selectedProjectId = selectedProjectId,
+                    busy = busy,
+                    onCategoriesChange = { categoryIds = it },
+                    onProjectChange = { projectId = it },
+                    onManageCategories = { model.clearError(); managing = Managing.Categories },
+                    onManageProjects = { model.clearError(); managing = Managing.Projects },
+                    onNewProject = { model.clearError(); managing = Managing.NewProject },
+                )
                 if (completion == null) {
                     EditorCard {
                         ReminderSection(
@@ -333,33 +262,18 @@ internal fun IdeaEditor(
                     }
                 }
             } else {
-                val deleting = confirm == Confirmation.Delete
-                val resending = confirm == Confirmation.Resend
-                NotebookText(
-                    when {
-                        deleting -> "La idea se eliminará de este dispositivo."
-                        resending -> "Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
-                        else -> "Perderás los cambios que todavía no has guardado."
+                EditorConfirmation(
+                    confirm = requireNotNull(confirm),
+                    busy = busy,
+                    error = error,
+                    onBack = { confirm = null },
+                    onDiscard = onClose,
+                    onDelete = { onDelete?.invoke() },
+                    onResend = {
+                        confirm = null
+                        development?.let { send(it, confirmed = true) }
                     },
-                    color = colors.secondary,
                 )
-                EditorError(error)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NotebookButton("Volver a la idea", { confirm = null }, enabled = !busy, style = ActionStyle.Secondary)
-                    if (resending) {
-                        NotebookButton("Enviar de nuevo", {
-                            confirm = null
-                            development?.let { send(it, confirmed = true) }
-                        }, enabled = !busy)
-                    } else {
-                        NotebookButton(
-                            if (!deleting) "Descartar cambios" else if (busy) "Eliminando…" else "Eliminar idea",
-                            { if (deleting) onDelete?.invoke() else onClose() },
-                            enabled = !busy,
-                            style = ActionStyle.Destructive,
-                        )
-                    }
-                }
             }
         }
     }
@@ -399,12 +313,5 @@ internal fun IdeaEditor(
                 Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(scroll)) { body() }
             }
         }
-    }
-}
-
-@Composable
-private fun EditorError(error: String?) {
-    if (error != null) {
-        NotebookText(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = notebookColors.danger)
     }
 }
