@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
 import com.maek0s.saveideas.domain.ProjectFilter
+import com.maek0s.saveideas.domain.previewText
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -34,8 +35,10 @@ internal fun emptyNotebookTexts(
     project: ProjectFilter,
     completedView: Boolean,
     anyCompleted: Boolean,
+    unfinishedOnly: Boolean = false,
 ): Pair<String, String> = when {
     searching -> "No hay coincidencias" to "Prueba con otro término."
+    unfinishedOnly -> "No hay ideas por terminar en esta vista" to "Quita el filtro para ver las demás."
     categoryFiltered -> "No hay ideas en esta vista" to "Cambia el filtro o asigna esta categoría a una idea."
     project != ProjectFilter.All -> "No hay ideas en esta vista" to when {
         !completedView -> "Pulsa Nueva idea para añadir la primera aquí."
@@ -100,6 +103,7 @@ internal fun IdeaRow(
 ) {
     val colors = notebookColors
     val date = remember(idea.updatedAt, idea.completion) { ideaDate(idea) }
+    val preview = remember(idea.details) { previewText(idea.details) }
 
     Row(
         Modifier.actionRow(enabled, "Editar idea", onOpen).padding(start = 4.dp, top = 10.dp, bottom = 10.dp),
@@ -107,11 +111,14 @@ internal fun IdeaRow(
     ) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             NotebookText(idea.title, role = TextRole.Card, maxLines = 2)
-            if (idea.details.isNotBlank()) {
-                NotebookText(idea.details, role = TextRole.Small, color = colors.secondary, maxLines = 2)
+            if (preview.isNotEmpty()) {
+                NotebookText(preview, role = TextRole.Small, color = colors.secondary, maxLines = 2)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NotebookText(date, role = TextRole.Caption, color = colors.secondary)
+                if (idea.unfinished) {
+                    NotebookText("Por terminar", role = TextRole.Caption, color = colors.brandText, maxLines = 1)
+                }
                 if (idea.submission != null && idea.completion == null) {
                     NotebookText("En desarrollo", role = TextRole.Caption, color = colors.brandText, maxLines = 1)
                 }

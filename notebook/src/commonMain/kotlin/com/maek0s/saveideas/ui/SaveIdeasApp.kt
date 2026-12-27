@@ -69,6 +69,7 @@ fun SaveIdeasApp(
     var completed by rememberSaveable { mutableStateOf(false) }
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var unfinishedOnly by rememberSaveable { mutableStateOf(false) }
     // Which editor is open; it stays the same when a new idea is stored or the editor goes on with a copy.
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -92,8 +93,12 @@ fun SaveIdeasApp(
         if (it is ProjectFilter.Only && it.projectId !in projectIndex) ProjectFilter.All else it
     }
     val activeProjectId = (activeProject as? ProjectFilter.Only)?.projectId
-    val pendingIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
-        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject)
+    val pendingIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly) {
+        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly = unfinishedOnly)
+    }
+    // Counted within the current view, so the number matches what the filter will show.
+    val unfinishedCount = remember(ideas, query, favorites, activeCategoryId, activeProject) {
+        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, unfinishedOnly = true).size
     }
     val completedIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
         filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, completed = true)
@@ -212,6 +217,7 @@ fun SaveIdeasApp(
                 NotebookButton("Nueva idea", {
                     model.clearError()
                     completed = false
+                    unfinishedOnly = false
                     if (openNewIdea == null) openEditor(null) else openNewIdea(activeCategoryId, activeProjectId)
                 }, enabled = contents != null && !state.busy, icon = Glyph.Plus)
             }) {
@@ -269,6 +275,11 @@ fun SaveIdeasApp(
                                         IconAction(Glyph.Close, "Quitar filtro de categoría", { categoryFilter = null })
                                     }
                                 }
+                                if (!completed && (unfinishedOnly || unfinishedCount > 0)) {
+                                    CategoryOption(
+                                        "Por terminar ($unfinishedCount)", unfinishedOnly, multiple = true, enabled = true,
+                                    ) { unfinishedOnly = !unfinishedOnly }
+                                }
                                 NotebookDivider()
                             }
                             if (state.error != null) {
@@ -307,6 +318,7 @@ fun SaveIdeasApp(
                                         project = activeProject,
                                         completedView = completed,
                                         anyCompleted = completedIdeas.isNotEmpty(),
+                                        unfinishedOnly = unfinishedOnly && !completed,
                                     )
                                     EmptyNotebook(title, hint)
                                 }

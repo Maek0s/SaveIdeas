@@ -34,4 +34,5 @@ internal fun rememberOpenedIdea(ideas: List<Idea>): MutableState<Idea?> {
  */
 internal fun Idea.following(stored: Idea?): Idea = if (stored?.id != id) this else stored.copy(
     title = title, details = details, categoryIds = categoryIds, projectId = projectId, remindAt = remindAt,
+    unfinished = unfinished,
 )

@@ -57,7 +57,7 @@ internal fun merge(
     val ideas = local.ideas.mapNotNull { mergeIdea(SyncKey(SyncKind.Idea, it.id), it) } +
         received.keys.filter { it.kind == SyncKind.Idea && it.id !in storedIds }.mapNotNull { mergeIdea(it, null) }
     return local.copy(
-        ideas = (ideas + copies).map { if (it.completion != null) it.copy(remindAt = null) else it },
+        ideas = (ideas + copies).map { if (it.completion != null) it.copy(remindAt = null, unfinished = false) else it },
         categories = categories.current.map { (id, name) -> IdeaCategory(id, name) },
         projects = projects.current.map { (id, name) -> IdeaProject(id, name) },
     )
@@ -94,6 +94,7 @@ internal fun Idea.asCopy(id: String, now: Long) = Idea(
     updatedAt = now,
     categoryIds = categoryIds,
     projectId = projectId,
+    unfinished = unfinished,
     legacyTags = legacyTags,
 )
 
@@ -133,6 +134,7 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Id
         unconfirmedSendAt = unconfirmedSendAt,
         completion = completion,
         reopenedAt = reopenedAt,
+        unfinished = merged(Idea::unfinished),
         legacyTags = merged(Idea::legacyTags),
     )
 }

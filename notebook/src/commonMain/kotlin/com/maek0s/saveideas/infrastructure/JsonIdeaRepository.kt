@@ -14,7 +14,10 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-private const val CURRENT_SCHEMA = 5
+private const val CURRENT_SCHEMA = 6
+
+/** The format of a notebook without unfinished ideas, which versions before them can still open. */
+private const val BASE_SCHEMA = 5
 
 private val json = Json { encodeDefaults = true }
 
@@ -36,8 +39,10 @@ class JsonIdeaRepository(
     }
 }
 
-internal fun encodeNotebook(contents: NotebookContents): String =
-    json.encodeToString(StoredNotebook(CURRENT_SCHEMA, contents.ideas, contents.categories, contents.projects, contents.settings))
+internal fun encodeNotebook(contents: NotebookContents): String {
+    val schema = if (contents.ideas.any { it.unfinished }) CURRENT_SCHEMA else BASE_SCHEMA
+    return json.encodeToString(StoredNotebook(schema, contents.ideas, contents.categories, contents.projects, contents.settings))
+}
 
 /** Writes [text] in [file] through a temporary one, so that an interruption never leaves it half written. */
 internal fun FileSystem.replaceText(file: Path, text: String) {

@@ -72,6 +72,7 @@ class IdeaNotebook(
                     categoryIds = known.categoryIds,
                     projectId = known.projectId,
                     remindAt = known.remindAt?.takeIf { it > now },
+                    unfinished = known.unfinished,
                 )
                 return@update contents.copy(ideas = contents.ideas + saved)
             }
@@ -123,7 +124,7 @@ class IdeaNotebook(
         val completion = IdeaCompletion(timestamp())
         contents.copy(
             ideas = contents.ideas.map {
-                if (it.id == id && it.completion == null) it.copy(completion = completion, remindAt = null) else it
+                if (it.id == id && it.completion == null) it.copy(completion = completion, remindAt = null, unfinished = false) else it
             },
         )
     }
@@ -139,7 +140,7 @@ class IdeaNotebook(
             val accepted = idea.completingProposal(proposalsByIdea[idea.id].orEmpty()) ?: return@map idea
             // GitHub sets mergedAt: with this clock behind, reopening could look earlier than the acceptance it undoes.
             val completedAt = maxOf(now, accepted.mergedAt ?: now)
-            idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null)
+            idea.copy(completion = IdeaCompletion(completedAt, accepted.url), remindAt = null, unfinished = false)
         })
     }
 

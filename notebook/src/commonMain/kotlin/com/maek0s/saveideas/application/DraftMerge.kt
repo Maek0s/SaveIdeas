@@ -18,6 +18,7 @@ internal data class DraftMerge(val idea: Idea, val copy: Idea?)
 internal fun mergeDraft(opened: Idea, draft: IdeaDraft, stored: Idea, now: Long, newId: () -> String): DraftMerge {
     val edited = stored.copy(
         title = draft.title, details = draft.details, categoryIds = draft.categoryIds, projectId = draft.projectId,
+        unfinished = draft.unfinished,
     ).trimmed()
     val text = mergeIdeaText(opened.trimmed(), edited, stored.trimmed())
     // A reminder that fired while the editor was open was not changed by anyone.
@@ -32,6 +33,7 @@ internal fun mergeDraft(opened: Idea, draft: IdeaDraft, stored: Idea, now: Long,
         // still pending in storage (not delivered yet) is kept. A completed idea has no reminder, even if the
         // editor was opened before it was completed.
         remindAt = remindAt?.takeIf { stored.completion == null && (it > now || it == stored.remindAt) },
+        unfinished = stored.completion == null && mergeValue(opened.unfinished, draft.unfinished, stored.unfinished),
     )
     val copy = if (text.copy) edited.asCopy(newId(), now) else null
     return DraftMerge(if (copy != null && merged == stored) stored else merged.copy(updatedAt = now), copy)

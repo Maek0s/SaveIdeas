@@ -66,6 +66,32 @@ class NotebookMergeTest {
     }
 
     @Test
+    fun unfinishedOnOneSideAndRenamedOnTheOther() {
+        val unfinished = original.copy(unfinished = true)
+        val renamed = original.copy(title = "Nueva")
+        val both = listOf(original.copy(title = "Nueva", unfinished = true))
+        assertEquals(both, mergeIdeas(original, unfinished, renamed).ideas)
+        assertEquals(both, mergeIdeas(original, renamed, unfinished).ideas)
+        assertEquals(listOf(renamed), mergeIdeas(unfinished, original, unfinished.copy(title = "Nueva")).ideas)
+    }
+
+    @Test
+    fun completedOnOneSideAndUnfinishedOnTheOther() {
+        val completed = original.copy(completion = IdeaCompletion(50))
+        val unfinished = original.copy(unfinished = true)
+        assertEquals(listOf(completed), mergeIdeas(original, unfinished, completed).ideas)
+        assertEquals(listOf(completed), mergeIdeas(original, completed, unfinished).ideas)
+    }
+
+    @Test
+    fun theCopyOfAnUnfinishedIdeaIsUnfinished() {
+        val merged = mergeIdeas(
+            original, original.copy(title = "Aquí", unfinished = true), original.copy(title = "Allí"),
+        )
+        assertEquals(listOf(true, true), merged.ideas.map { it.unfinished })
+    }
+
+    @Test
     fun reopenedThereAndRenamedHere() {
         val completed = original.copy(completion = IdeaCompletion(50))
         val merged = mergeIdeas(

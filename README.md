@@ -31,6 +31,8 @@ macOS sigue previsto para una fase posterior.
 ## Tu cuaderno
 
 - **Captura.** Pulsa **Nueva idea** y escribe un título. Puedes añadir detalles y marcar varias categorías en el mismo editor.
+- **Estructura.** Escribe los detalles como una nota o divídelos en **Secciones** (Concepto, Stack tecnológico, Ideas de funcionalidades o las que quieras). Con **• Lista** y **☐ Casilla** creas listas, que continúan al pulsar Intro.
+- **Déjala a medias.** Marca una idea como **Por terminar** y recupérala con el filtro del mismo nombre cuando quieras acabarla o refinarla.
 - **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, y pulsa **Proyectos** en el cuaderno para ver solo sus ideas. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
 - **Recuérdala más tarde.** En el editor o el widget, pulsa **Recordar en…** para recibir un aviso con el plazo por defecto (1 día al empezar). Con **Otro plazo** eliges entre 30 minutos y 1 mes, y puedes guardar el plazo elegido como nuevo valor por defecto. En Android el aviso llega aunque la app esté cerrada; en Windows, mientras SaveIdeas está abierto.
 - **Organiza.** Desde **Administrar categorías** puedes crear, renombrar y eliminar categorías reutilizables. Al eliminar una, SaveIdeas retira esa asignación de las ideas asociadas.
