@@ -68,7 +68,8 @@ class NotebookSyncTest {
         val repository = Repository()
         val store = MemorySyncStore()
         val removals = MemoryRemovalLog()
-        val notebook = IdeaNotebook(repository, removals) { test.currentTime }
+        val deliveredElsewhere = mutableListOf<String>()
+        val notebook = IdeaNotebook(repository, removals, { ideas -> deliveredElsewhere += ideas.map(Idea::id) }) { test.currentTime }
         val sync = NotebookSync(notebook, connection, account, store, test.backgroundScope) { test.currentTime }
         val status get() = sync.status.value
 
@@ -264,6 +265,67 @@ class NotebookSyncTest {
             assertNull(device.ideas().single().remindAt)
             assertTrue(device.fireReminders(currentTime).isEmpty())
         }
+    }
+
+    @Test
+    fun aReminderAnotherDeviceShowedFirstIsStillShownHereOnce() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(remindAt = 10 * MINUTE) }
+        settle(phone, computer)
+        // The alarm of the phone is late and the computer is opened before it goes off.
+        advanceTimeBy(13 * MINUTE)
+        assertEquals(listOf(id), computer.fireReminders(currentTime))
+
+        settle(computer, phone)
+        settle(computer, phone)
+
+        assertEquals(listOf(id), phone.deliveredElsewhere)
+        assertTrue(computer.deliveredElsewhere.isEmpty())
+    }
+
+    @Test
+    fun aReminderBothDevicesShowedIsNotShownAgain() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(remindAt = 10 * MINUTE) }
+        settle(phone, computer)
+        advanceTimeBy(10 * MINUTE)
+        phone.fireReminders(currentTime)
+        computer.fireReminders(currentTime)
+
+        settle(computer, phone)
+
+        assertTrue(phone.deliveredElsewhere.isEmpty())
+        assertTrue(computer.deliveredElsewhere.isEmpty())
+    }
+
+    @Test
+    fun aReminderRemovedElsewhereBeforeItsTimeIsNotShown() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(remindAt = 10 * MINUTE) }
+        settle(phone, computer)
+        computer.edit(id) { it.copy(remindAt = null) }
+
+        settle(computer, phone)
+
+        assertNull(phone.ideas().single().remindAt)
+        assertTrue(phone.deliveredElsewhere.isEmpty())
+    }
+
+    @Test
+    fun aDueReminderOfAnIdeaCompletedElsewhereIsNotShown() = runTest {
+        val (phone, computer) = devices("Idea")
+        val id = phone.ideas().single().id
+        phone.edit(id) { it.copy(remindAt = 10 * MINUTE) }
+        settle(phone, computer)
+        advanceTimeBy(13 * MINUTE)
+        computer.notebook.complete(id)
+
+        settle(computer, phone)
+
+        assertTrue(phone.deliveredElsewhere.isEmpty())
     }
 
     @Test

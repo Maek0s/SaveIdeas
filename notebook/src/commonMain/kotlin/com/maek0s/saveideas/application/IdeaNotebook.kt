@@ -17,6 +17,7 @@ import com.maek0s.saveideas.domain.categoryName
 import com.maek0s.saveideas.domain.completed
 import com.maek0s.saveideas.domain.completedIfTested
 import com.maek0s.saveideas.domain.projectName
+import com.maek0s.saveideas.domain.remindersFiredElsewhere
 import com.maek0s.saveideas.domain.sectionTitle
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -45,6 +46,11 @@ class IdeaNotebook(
     private val repository: IdeaRepository,
     /** Needed to synchronize deletions; null when the app does not synchronize. */
     private val removals: RemovalLog? = null,
+    /**
+     * Receives the ideas, as they were, whose reminder was due here when a synchronization took it away: another
+     * device has already shown it, but this one has not.
+     */
+    private val onDeliveredElsewhere: suspend (List<Idea>) -> Unit = {},
     private val timestamp: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val lock = Mutex()
@@ -101,7 +107,13 @@ class IdeaNotebook(
     internal suspend fun applySync(
         arriving: Set<SyncKey> = emptySet(),
         change: (NotebookContents) -> NotebookContents,
-    ): NotebookContents = updateIfChanged(arriving, change)
+    ): NotebookContents {
+        var before = NotebookContents()
+        val after = updateIfChanged(arriving) { stored -> change(stored.also { before = it }) }
+        val fired = remindersFiredElsewhere(before.ideas, after.ideas, timestamp())
+        if (fired.isNotEmpty()) runUnattended { onDeliveredElsewhere(fired) }
+        return after
+    }
 
     /** The notebook as it is stored now and what was removed from it. */
     internal suspend fun readForSync(): SyncableNotebook = lock.withLock {

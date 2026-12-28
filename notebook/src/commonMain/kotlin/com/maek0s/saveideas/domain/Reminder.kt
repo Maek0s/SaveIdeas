@@ -40,5 +40,14 @@ data class NotebookSettings(
 fun dueReminders(ideas: List<Idea>, now: Long): List<Idea> =
     ideas.filter { it.remindAt != null && it.remindAt <= now }.sortedBy { it.remindAt }
 
+/**
+ * Ideas of [before] whose reminder was due at [now] and that a synchronization left without it in [after]. One that
+ * was completed or deleted needs no reminder.
+ */
+internal fun remindersFiredElsewhere(before: List<Idea>, after: List<Idea>, now: Long): List<Idea> {
+    val waiting = after.filter { it.remindAt == null && it.completion == null }.mapTo(mutableSetOf(), Idea::id)
+    return dueReminders(before, now).filter { it.id in waiting }
+}
+
 /** The next moment a reminder must fire, or null when none is pending. */
 fun nextReminderAt(ideas: List<Idea>): Long? = ideas.mapNotNull(Idea::remindAt).minOrNull()

@@ -19,7 +19,9 @@ import androidx.compose.runtime.setValue
 import com.maek0s.saveideas.claude.isConversation
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.inDevelopment
+import com.maek0s.saveideas.reminder.openExactAlarmSettings
 import com.maek0s.saveideas.reminder.openNotificationSettings
+import com.maek0s.saveideas.reminder.remindsOnTime
 import com.maek0s.saveideas.reminder.requestReminderPermission
 import com.maek0s.saveideas.reminder.showsNotifications
 import com.maek0s.saveideas.ui.SaveIdeasApp
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity() {
     // Whether to show the development of that idea instead, as its notifications do.
     private var showDevelopment by mutableStateOf(false)
     private var showsNotifications by mutableStateOf(true)
+    private var remindsOnTime by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +42,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) open(intent)
         val app = application as SaveIdeasApplication
         showsNotifications = showsNotifications()
+        remindsOnTime = remindsOnTime()
         val dictation = SpeechDictation.on(this)
         setContent {
             LaunchedEffect(Unit) {
@@ -61,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 pullToSync = true,
                 onDark = ::styleSystemBars,
                 turnOnNotifications = if (showsNotifications) null else ::openNotificationSettings,
+                allowExactReminders = if (remindsOnTime) null else ::openExactAlarmSettings,
                 dictation = dictation,
                 openDictatedIdea = if (dictation == null) null else { categoryId, projectId ->
                     startActivity(NewIdeaActivity.intent(this@MainActivity, categoryId, projectId, dictate = true))
@@ -72,10 +77,11 @@ class MainActivity : ComponentActivity() {
     /** Also when coming back from the settings or from the permission dialog. */
     override fun onResume() {
         super.onResume()
-        val before = showsNotifications
+        val (shown, onTime) = showsNotifications to remindsOnTime
         showsNotifications = showsNotifications()
-        if (showsNotifications && !before) {
-            // The reminders that could not be seen are shown now.
+        remindsOnTime = remindsOnTime()
+        if (showsNotifications && !shown || remindsOnTime && !onTime) {
+            // The reminders that could not be seen are shown now, and the rest get an exact alarm if they can.
             val app = application as SaveIdeasApplication
             app.notebook.contents.value?.let { app.syncReminders(it.ideas) }
         }

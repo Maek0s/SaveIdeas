@@ -20,6 +20,7 @@ import androidx.test.rule.GrantPermissionRule
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.ManualCheck
+import com.maek0s.saveideas.reminder.remindsOnTime
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -148,6 +149,16 @@ class NotebookFlowsTest {
         screen.onNode(isDialog()).assertDoesNotExist()
         press(hasContentDescription("Volver"))
         waitFor(button("Nueva idea"))
+    }
+
+    @Test
+    fun saysThatRemindersMayBeLateUnlessTheyAreAllowedToBeExact() {
+        val at = System.currentTimeMillis() + 3_600_000
+        runBlocking { notebook.save(IdeaDraft("Luz", "", remindAt = at), null) }
+
+        waitFor(button("Luz"))
+        val notice = screen.onNode(button("Permitir alarmas"))
+        if (app.remindsOnTime()) notice.assertDoesNotExist() else notice.assertExists()
     }
 
     @Test
