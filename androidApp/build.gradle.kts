@@ -16,6 +16,7 @@ android {
         targetSdk = 36
         versionCode = major * 65536 + minor * 256 + patch
         versionName = releaseVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -33,4 +34,9 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okio.fakefilesystem)
     testImplementation(libs.mockwebserver)
+    androidTestImplementation(kotlin("test-junit"))
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.compose.ui.test.junit4)
 }
