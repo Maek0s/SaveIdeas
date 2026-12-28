@@ -25,7 +25,9 @@ class IdeaImprovementsTest {
 
     @Test
     fun aTitleIsTakenWhateverItsCaseAccentsAndSpaces() {
-        assertEquals(idea, ideaWithTitle("  LUZ  de otono ", listOf(idea), exceptId = null))
+        val song = idea.copy(title = "Canción de otoño")
+        assertEquals(song, ideaWithTitle("  CANCION  de OTOÑO ", listOf(song), exceptId = null))
+        assertNull(ideaWithTitle("Canción de otono", listOf(song), exceptId = null))
         assertNull(ideaWithTitle("Luz de otoño", listOf(idea), exceptId = "a"))
         assertNull(ideaWithTitle(" ", listOf(idea.copy(title = "")), exceptId = null))
     }
