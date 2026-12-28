@@ -1,13 +1,43 @@
-# Opciones para probar sin hacerlo a mano
+# Pruebas sin hacerlas a mano
 
-Hoy **Verificar** ejecuta las pruebas de lógica y compila el APK; lo que se ve y se toca se prueba a mano. Estas son las opciones, de menor a mayor esfuerzo.
+## Qué se ejecuta en cada propuesta
 
-| Opción | Qué cubre | Coste | Límites |
-| --- | --- | --- | --- |
-| **Más pruebas de interfaz en escritorio** con [Compose UI Test](https://kotlinlang.org/docs/multiplatform/compose-test.html) | Pulsar botones, escribir y comprobar lo que aparece en las pantallas compartidas | Una dependencia de pruebas; se ejecutan en la comprobación actual | No cubre lo propio de Android: avisos, widget ni dictado |
-| **Capturas en cada propuesta**: guardar imágenes de las pantallas desde las pruebas de escritorio y subirlas como artefacto | Revisar el aspecto de un vistazo, sin instalar nada | Poco; un paso más en el flujo | Hay que mirarlas |
-| **Emulador de Android en GitHub Actions** ([android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner)) con pruebas instrumentadas | Avisos, permisos, widget y arranque real | Unos minutos más por propuesta | Más lento y a veces inestable; la voz no se puede probar |
-| **Recorridos con [Maestro](https://maestro.mobile.dev/)** sobre ese emulador | Flujos completos escritos en pocas líneas, con capturas y vídeo | Instalar Maestro en el flujo y mantener los recorridos | Los mismos del emulador |
-| **Permitir `dl.google.com` en el entorno de la nube de Claude** | Claude compila y ejecuta las pruebas antes de proponer, y puede abrir la app de escritorio y hacer capturas | Un ajuste de red del entorno | No sustituye a las pruebas automáticas |
+El flujo **Verificar** de GitHub Actions tiene tres trabajos:
 
-Recomendación: permitir `dl.google.com` y añadir pruebas de interfaz en escritorio; el emulador, solo para avisos y widget.
+| Trabajo | Qué comprueba |
+| --- | --- |
+| Pruebas de Windows | La lógica y las pantallas compartidas |
+| Pruebas y APK de Android | Las pruebas de Android sin dispositivo y que el APK compila |
+| Pruebas en un emulador de Android | La app real en un emulador ([`NotebookFlowsTest`](../androidApp/src/androidTest/kotlin/com/maek0s/saveideas/NotebookFlowsTest.kt)) |
+
+El emulador comprueba: cambiar un título repetido, elegir proyecto por el título, marcar como pendiente una idea completada, ofrecer el envío al pasar a **Preparada** y el aviso de una respuesta de Claude. No envía nada ni usa claves reales. Si falla, la ejecución guarda el informe en **informe-emulador**.
+
+Con un dispositivo o emulador conectado, las mismas pruebas se ejecutan en tu equipo. **Vacían el cuaderno de la app instalada**, así que usa solo un emulador o un dispositivo sin ideas:
+
+```powershell
+.\gradlew.bat :androidApp:connectedDebugAndroidTest
+```
+
+## Qué tienes que activar para que Claude pruebe en la nube
+
+El entorno de la nube bloquea `dl.google.com`, de donde salen el SDK de Android y las librerías de Google que usa el proyecto.
+
+1. En [claude.ai/code](https://claude.ai/code), abre el selector de entornos, debajo de la caja de mensaje.
+2. Pulsa el icono de ajustes del entorno que usa la tarea de desarrollo.
+3. En **Network access**, elige **Limited** y deja marcado **Allow package managers**.
+4. En **Allowed domains**, añade `dl.google.com` y pulsa **Save changes**.
+
+Las tareas programadas usan ese mismo ajuste ([documentación](https://code.claude.com/docs/en/cloud-environments)).
+
+Después, pide a Claude:
+
+> Comprueba que puedes descargar el SDK de Android, compila SaveIdeas, ejecuta sus pruebas y abre la app de escritorio en una pantalla virtual para hacer capturas. Cuenta qué ha funcionado.
+
+Todavía no se ha comprobado que con ese dominio baste. El entorno de la nube no tiene virtualización, así que el emulador se queda en GitHub Actions.
+
+## Qué sigue siendo manual
+
+- Dictar con voz real.
+- El widget en la pantalla de inicio.
+- Recordatorios y avisos con la app cerrada.
+- Sincronizar entre el móvil y el PC con tu Supabase.

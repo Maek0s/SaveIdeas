@@ -14,7 +14,7 @@ Sigue [Compilar y ejecutar](README.md#compilar-y-ejecutar). Antes de cambiar có
    .\gradlew.bat :notebook:desktopTest :androidApp:testDebugUnitTest :androidApp:assembleDebug
    ```
 
-4. Abre una propuesta de cambios. La comprobación **Verificar** ejecuta las pruebas en Windows y compila el APK en Linux.
+4. Abre una propuesta de cambios. La comprobación **Verificar** ejecuta las pruebas en Windows, compila el APK en Linux y [prueba la app en un emulador](docs/pruebas-automaticas.md).
 
 ## Estilo
 
