@@ -101,6 +101,7 @@ internal class GitHubProposals(
                 updatedAt = millis(requireNotNull(pull.text("updated_at"))),
                 attention = notes.attention,
                 checks = notes.checks,
+                answer = notes.answer,
             )
         }
     }

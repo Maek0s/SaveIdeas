@@ -7,6 +7,7 @@ import com.maek0s.saveideas.application.sync.copyTitle
 import com.maek0s.saveideas.application.sync.merge
 import com.maek0s.saveideas.application.sync.pendingChanges
 import com.maek0s.saveideas.application.sync.syncData
+import com.maek0s.saveideas.domain.ClaudeAnswer
 import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
@@ -452,6 +453,15 @@ class NotebookMergeTest {
         val again = original.copy(submission = submission.copy(sentAt = 30))
         assertEquals(listOf(again), mergeIdeas(testing(), testing(first = true), again).ideas)
         assertEquals(listOf(again), mergeIdeas(testing(), again, testing(first = true)).ideas)
+    }
+
+    @Test
+    fun theLatestAnswerOfClaudeStays() {
+        val first = testing().copy(answer = ClaudeAnswer("Una", "https://github.com/a/b/pull/1", 30))
+        val later = testing().copy(answer = ClaudeAnswer("Otra", "https://github.com/a/b/pull/2", 40))
+        assertEquals(listOf(first), mergeIdeas(testing(), first, testing()).ideas)
+        assertEquals(listOf(later), mergeIdeas(testing(), later, first).ideas)
+        assertEquals(listOf(later), mergeIdeas(testing(), first, later).ideas)
     }
 
     @Test

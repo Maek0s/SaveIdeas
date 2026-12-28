@@ -19,6 +19,8 @@ private const val PREFERENCES = "development_notices"
 private const val ANNOUNCED = "announced"
 private const val IDEA_NOTICE = 1
 private const val SUMMARY_NOTICE = 2
+private const val ANSWER_NOTICE = 3
+private const val ANSWERED = "answered"
 
 /** What is said of an idea that waits for the user: the same news is told only once. */
 internal fun newsOf(idea: Idea): String = "${idea.id}|${idea.progress?.stage}|${idea.progress?.proposalUrl.orEmpty()}"
@@ -31,6 +33,7 @@ internal class DevelopmentNotices(private val context: Context) {
     /** With the app [visible] the user is already seeing it, so it only counts as told. */
     @Synchronized
     fun sync(ideas: List<Idea>, visible: Boolean) {
+        tellAnswers(ideas)
         val waiting = ideas.filter(Idea::needsUser)
         val told = preferences.getStringSet(ANNOUNCED, emptySet()).orEmpty()
         val news = waiting.mapTo(mutableSetOf(), ::newsOf)
@@ -39,6 +42,21 @@ internal class DevelopmentNotices(private val context: Context) {
         for (id in told.map { it.substringBefore('|') } - waitingIds) manager.cancel(id, IDEA_NOTICE)
         if (!visible) waiting.filter { newsOf(it) !in told }.forEach(::show)
         preferences.edit().putStringSet(ANNOUNCED, news).apply()
+    }
+
+    /** Also with the app visible: an answer may belong to an idea that is not on screen. */
+    private fun tellAnswers(ideas: List<Idea>) {
+        val told = preferences.getStringSet(ANSWERED, emptySet()).orEmpty()
+        fun newsOfAnswer(idea: Idea) = "${idea.id}|${idea.answer?.text.hashCode()}"
+        val answered = ideas.filter { it.answer != null }
+        val news = answered.mapTo(mutableSetOf(), ::newsOfAnswer)
+        if (news == told) return
+        for (idea in answered.filter { newsOfAnswer(it) !in told }) {
+            val text = idea.answer?.text.orEmpty()
+            val title = "Claude ha respondido: ${idea.title}"
+            manager.notify(idea.id, ANSWER_NOTICE, notice("answers", "Respuestas de Claude", title, text, idea))
+        }
+        preferences.edit().putStringSet(ANSWERED, news).apply()
     }
 
     private fun show(idea: Idea) {

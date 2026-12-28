@@ -15,7 +15,10 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-private const val CURRENT_SCHEMA = 8
+private const val CURRENT_SCHEMA = 9
+
+/** The format of a notebook without any answer of Claude. */
+private const val DEVELOPMENT_SCHEMA = 8
 
 /** The format of a notebook without the development of any idea. */
 private const val SETTINGS_SCHEMA = 7
@@ -48,7 +51,8 @@ class JsonIdeaRepository(
 
 internal fun encodeNotebook(contents: NotebookContents): String {
     val schema = when {
-        contents.ideas.any { it.progress != null } -> CURRENT_SCHEMA
+        contents.ideas.any { it.answer != null } -> CURRENT_SCHEMA
+        contents.ideas.any { it.progress != null } -> DEVELOPMENT_SCHEMA
         contents.settings.sectionTitles.isNotEmpty() || contents.settings.appearance != Appearance.System -> SETTINGS_SCHEMA
         contents.ideas.any { it.unfinished } -> UNFINISHED_SCHEMA
         else -> BASE_SCHEMA

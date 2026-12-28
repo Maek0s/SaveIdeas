@@ -1,5 +1,6 @@
 package com.maek0s.saveideas.application
 
+import com.maek0s.saveideas.domain.ClaudeAnswer
 import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
@@ -34,23 +35,31 @@ internal fun Idea.following(own: List<Proposal>, now: Long): Idea {
     val since = awaitingProposalSince() ?: return this
     val open = own.filter(Proposal::open)
     val accepted = own.filter { it.mergedAt != null && it.mergedAt > since }
+    val heard = hearing(open + accepted, now)
     val latest = accepted.maxByOrNull { it.mergedAt ?: since }
     val known = progress?.checks.orEmpty()
     return when {
-        open.isNotEmpty() -> copy(progress = progressOf(open, known, now))
+        open.isNotEmpty() -> heard.copy(progress = progressOf(open, known, now))
         latest != null -> {
             val checks = accepted.flatMap(Proposal::checks).withDone(known)
             if (checks.all(ManualCheck::done)) {
                 // GitHub sets mergedAt: with this clock behind, reopening could look earlier than the acceptance it undoes.
-                completed(IdeaCompletion(maxOf(now, latest.mergedAt ?: now), latest.url))
-            } else copy(progress = IdeaProgress(DevelopmentStage.Testing, latest.url, checks = checks))
+                heard.completed(IdeaCompletion(maxOf(now, latest.mergedAt ?: now), latest.url))
+            } else heard.copy(progress = IdeaProgress(DevelopmentStage.Testing, latest.url, checks = checks))
         }
         // The source leaves out old proposals, but what was accepted stays accepted.
-        progress?.stage == DevelopmentStage.Testing -> this
+        progress?.stage == DevelopmentStage.Testing -> heard
         // Taken back by the user, or never known to have arrived: silence says nothing.
-        submission?.sentAt != since || now - since < SILENT_AFTER -> copy(progress = null)
-        else -> copy(progress = IdeaProgress(DevelopmentStage.Silent))
+        submission?.sentAt != since || now - since < SILENT_AFTER -> heard.copy(progress = null)
+        else -> heard.copy(progress = IdeaProgress(DevelopmentStage.Silent))
     }
+}
+
+/** With the latest answer among [proposals]; the same one keeps when it was first read. */
+private fun Idea.hearing(proposals: List<Proposal>, now: Long): Idea {
+    val latest = proposals.filter { it.answer != null }.maxByOrNull { it.updatedAt ?: it.mergedAt ?: 0 } ?: return this
+    val text = latest.answer ?: return this
+    return if (text == answer?.text) this else copy(answer = ClaudeAnswer(text, latest.url, now))
 }
 
 private fun progressOf(open: List<Proposal>, known: List<ManualCheck>, now: Long): IdeaProgress {

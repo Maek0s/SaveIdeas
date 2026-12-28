@@ -61,13 +61,13 @@ La entrada de Windows está en `notebook/src/desktopMain`. La conexión con Supa
 
 ## Reglas que conviene conservar
 
-- **Compatibilidad del cuaderno.** Un cambio de formato no puede perder datos de cuadernos ya guardados. El esquema 8 solo se escribe cuando se sabe algo del desarrollo de una idea; el 7, cuando hay secciones sugeridas o una apariencia elegida; el 6, cuando hay ideas por terminar; en otro caso se mantiene el 5.
+- **Compatibilidad del cuaderno.** Un cambio de formato no puede perder datos de cuadernos ya guardados. El esquema 9 solo se escribe cuando una idea tiene una respuesta de Claude; el 8, cuando se sabe algo del desarrollo de una idea; el 7, cuando hay secciones sugeridas o una apariencia elegida; el 6, cuando hay ideas por terminar; en otro caso se mantiene el 5.
 - **Sincronización.** Solo existe en las compilaciones con `-PpersonalSync=true`. La configuración está en `sync.properties`, que Git ignora.
 - **Guardar.** En una idea guardada, solo el título y el texto esperan a **Guardar**; lo demás se guarda al tocarlo.
 - **Claves.** La clave de Claude y el token de GitHub se cifran con Android Keystore y quedan fuera de las copias de seguridad. No cambies los alias de `KeyCipher.kt`.
 - **Envíos.** Un envío sin resultado conocido no se repite sin confirmación.
 - **Consultas a GitHub.** `ProposalCheck.keepChecking` pregunta cada minuto mientras la app está a la vista y alguna idea sigue en manos de Claude; `ProposalJob`, cada 15 minutos con la app cerrada.
-- **Seguimiento.** `IdeaFollowing.kt` decide el estado de una idea enviada a partir de todas sus propuestas. `ProposalNotes.kt` lee los apartados «Probar a mano» y «Necesita al propietario»; si cambian sus títulos, cambia también las instrucciones de la tarea de Claude.
+- **Seguimiento.** `IdeaFollowing.kt` decide el estado de una idea enviada a partir de todas sus propuestas. `ProposalNotes.kt` lee los apartados «Probar a mano», «Necesita al propietario» y «Respuesta de Claude»; si cambian sus títulos, cambia también las instrucciones de la tarea de Claude.
 - **Dictado.** El reconocedor de Android se detiene en cada pausa, y `SpeechDictation` lo reinicia hasta pulsar **Listo**, pasar 20 segundos sin voz o llegar a 5 minutos. Lo dictado va siempre a los detalles; el título se escribe a mano. Sin reconocedor en el dispositivo, el micrófono no aparece.
 - **Recordatorios en Android.** Mientras el sistema no deja mostrar notificaciones, un recordatorio vencido sigue pendiente; `MainActivity` lo vuelve a programar cuando se activan.
 - **Privacidad.** Los fallos en segundo plano no se registran, porque el mensaje puede incluir el texto de las ideas.

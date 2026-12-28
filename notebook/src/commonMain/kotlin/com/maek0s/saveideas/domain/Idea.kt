@@ -13,6 +13,10 @@ data class IdeaSubmission(val conversationUrl: String, val sentAt: Long)
 @Serializable
 data class IdeaCompletion(val completedAt: Long, val proposalUrl: String? = null)
 
+/** What Claude answered about an idea, in the proposal at [proposalUrl]; [receivedAt] is when it was first read. */
+@Serializable
+data class ClaudeAnswer(val text: String, val proposalUrl: String, val receivedAt: Long)
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Idea(
@@ -37,6 +41,8 @@ data class Idea(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val unfinished: Boolean = false,
     /** What is known of its development since it was sent. Stored only when there is, for earlier versions. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val progress: IdeaProgress? = null,
+    /** The latest answer of Claude. Stored only when there is, for earlier versions. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val answer: ClaudeAnswer? = null,
     // Keep previously stored labels when an existing idea is rewritten.
     @SerialName("tags") internal val legacyTags: List<String> = emptyList(),
 )

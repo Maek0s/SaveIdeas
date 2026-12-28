@@ -112,8 +112,9 @@ fun SaveIdeasApp(
     val following = development?.proposals?.keySaved?.collectAsState()?.value == true
     val unseen = remember(ideas, following) { unseenNotifications(ideas, following) }
     var unseenDismissed by rememberSaveable { mutableStateOf(false) }
-    val completedIdeas = remember(ideas, query, favorites, activeCategoryId, activeProject) {
-        filterIdeas(ideas, query, favorites, activeCategoryId, activeProject, completed = true)
+    val completedIdeas = remember(ideas, query, activeCategoryId, activeProject) {
+        // Completed ideas cannot be marked as favorites, so that filter is not for them.
+        filterIdeas(ideas, query, false, activeCategoryId, activeProject, completed = true)
     }
     val filtered = if (completed) completedIdeas else pendingIdeas
     val activeCategory = categoryIndex[activeCategoryId]
@@ -130,11 +131,13 @@ fun SaveIdeasApp(
         ProjectFilter.Unassigned -> "Sin proyecto"
         is ProjectFilter.Only -> projectIndex[activeProject.projectId]
     }
-    // Completed ideas are neither unfinished nor in development, so those filters are not for them.
-    val filters = IdeaFilters(favorites, unfinishedOnly && !completed, activeCategoryId, activeProject, sentOnly && !completed)
+    // Completed ideas are neither unfinished, favorites nor in development, so those filters are not for them.
+    val filters = IdeaFilters(
+        favorites && !completed, unfinishedOnly && !completed, activeCategoryId, activeProject, sentOnly && !completed,
+    )
     fun filterBy(chosen: IdeaFilters) {
-        favorites = chosen.favorites
         if (!completed) {
+            favorites = chosen.favorites
             unfinishedOnly = chosen.unfinished
             sentOnly = chosen.sent
         }
@@ -185,7 +188,11 @@ fun SaveIdeasApp(
                     },
                     // Follows the idea on screen, so the button does what it says even if the idea has just changed.
                     onComplete = shown?.let { idea ->
-                        { saved -> if (idea.completion == null) model.complete(saved.id) else model.reopen(saved.id) }
+                        { saved ->
+                            if (idea.completion == null) model.complete(saved.id)
+                            // Back to the pending ideas, where it is now.
+                            else model.reopen(saved.id).also { if (it) completed = false }
+                        }
                     },
                     initialCategoryIds = listOfNotNull(activeCategoryId),
                     initialProjectId = activeProjectId,
@@ -196,6 +203,7 @@ fun SaveIdeasApp(
                     sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
                     sync = sync,
                     dictation = dictation,
+                    ideas = ideas,
                 )
             }
             showConnection && (development != null || sync != null) -> {
@@ -368,7 +376,7 @@ fun SaveIdeasApp(
                                 item(key = "empty") {
                                     val (title, hint) = emptyNotebookTexts(
                                         searching = query.isNotBlank(),
-                                        favorites = favorites,
+                                        favorites = filters.favorites,
                                         categoryFiltered = activeCategory != null,
                                         project = activeProject,
                                         completedView = completed,

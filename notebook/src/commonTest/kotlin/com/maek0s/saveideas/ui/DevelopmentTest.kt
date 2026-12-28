@@ -18,6 +18,8 @@ class DevelopmentTest {
         assertFalse(offersDevelopment(new = false, unfinished = false, connected = true))
         assertFalse(offersDevelopment(new = true, unfinished = true, connected = true))
         assertFalse(offersDevelopment(new = true, unfinished = false, connected = false))
+        assertTrue(offersDevelopment(new = false, unfinished = false, connected = true, wasUnfinished = true))
+        assertFalse(offersDevelopment(new = false, unfinished = true, connected = true, wasUnfinished = true))
     }
 
     @Test

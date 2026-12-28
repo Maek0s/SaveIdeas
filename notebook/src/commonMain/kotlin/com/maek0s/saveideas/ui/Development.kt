@@ -102,9 +102,9 @@ internal fun canSend(idea: Idea, delivery: Delivery?): Boolean =
     idea.completion == null && delivery != Delivery.Sending &&
         idea.progress?.stage != DevelopmentStage.Checking && idea.progress?.stage != DevelopmentStage.Testing
 
-/** Whether saving an idea ends by offering to send it. */
-internal fun offersDevelopment(new: Boolean, unfinished: Boolean, connected: Boolean): Boolean =
-    new && !unfinished && connected
+/** Whether storing an idea ends by offering to send it: when it is new or it just stopped being unfinished. */
+internal fun offersDevelopment(new: Boolean, unfinished: Boolean, connected: Boolean, wasUnfinished: Boolean = false): Boolean =
+    (new || wasUnfinished) && !unfinished && connected
 
 /** Whether [idea] has the button of its development in the list: it can be sent, or it already was. */
 internal fun showsDevelopment(idea: Idea, connected: Boolean, delivery: Delivery?): Boolean = when {
@@ -164,6 +164,7 @@ internal fun DevelopmentDialog(
                     role = TextRole.Small, color = notebookColors.secondary,
                 )
             }
+            idea.answer?.let { AnswerText(it.text) }
             EditorError(error)
             if (submission != null) NotebookText("Enviada el ${shortDate(submission.sentAt)}.", color = notebookColors.secondary)
             if (sendable) {
@@ -188,8 +189,20 @@ internal fun DevelopmentDialog(
             }
         }
         if (submission != null && openConversation != null) {
-            NotebookButton("Ver en Claude", { openConversation(submission.conversationUrl) })
+            val label = if (idea.answer == null) "Ver en Claude" else "Responder en Claude"
+            NotebookButton(label, { openConversation(submission.conversationUrl) })
         }
+    }
+}
+
+@Composable
+private fun AnswerText(text: String) {
+    Column(
+        Modifier.fillMaxWidth().clip(ControlShape).background(notebookColors.well).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        NotebookText("Respuesta de Claude", role = TextRole.Action)
+        NotebookText(text)
     }
 }
 

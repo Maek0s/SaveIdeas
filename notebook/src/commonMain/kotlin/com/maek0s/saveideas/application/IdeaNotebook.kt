@@ -227,7 +227,12 @@ class IdeaNotebook(
     }
 
     suspend fun toggleFavorite(id: String) = update { contents ->
-        contents.copy(ideas = contents.ideas.map { if (it.id == id) it.copy(favorite = !it.favorite) else it })
+        contents.copy(
+            ideas = contents.ideas.map {
+                // A completed idea keeps what it had; it cannot be marked any more.
+                if (it.id == id && it.completion == null) it.copy(favorite = !it.favorite) else it
+            },
+        )
     }
 
     suspend fun delete(id: String) = update { contents ->

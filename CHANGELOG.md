@@ -4,6 +4,13 @@ El detalle de cada versión publicada está en [GitHub Releases](https://github.
 
 ## Sin publicar
 
+- No se pueden guardar dos ideas con el mismo título.
+- El título elige el proyecto y las categorías que comparten una palabra con él.
+- Cada idea tiene un registro de lo que le ha pasado.
+- Las respuestas de Claude se ven en la idea y Android avisa de ellas. **Actualiza a la vez el móvil y el PC**: una versión anterior no puede abrir ideas con respuesta.
+- Las ideas completadas no se pueden marcar como favoritas.
+- **Volver a ideas** pasa a llamarse **Marcar como pendiente** y lleva a las ideas pendientes.
+- En Android, también se ofrece enviar a desarrollo una idea que pasa de **Por terminar** a **Preparada**.
 - Los detalles de una idea se pueden dividir en secciones, con listas y casillas. Los títulos que más uses se guardan en **Ajustes → Secciones sugeridas**.
 - Las ideas se pueden marcar como **Por terminar** y filtrar.
 - Nuevo diseño de la lista y del editor, con los filtros juntos y las opciones plegadas hasta que hacen falta.
