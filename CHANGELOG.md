@@ -4,6 +4,7 @@ El detalle de cada versión publicada está en [GitHub Releases](https://github.
 
 ## Sin publicar
 
+- Doblez, la mascota de SaveIdeas, acompaña con animaciones el envío y el desarrollo de cada idea, y el cuaderno vacío.
 - No se pueden guardar dos ideas con el mismo título.
 - El título elige el proyecto y las categorías que comparten una palabra con él.
 - Cada idea tiene un registro de lo que le ha pasado.

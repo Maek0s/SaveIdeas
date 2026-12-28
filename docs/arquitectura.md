@@ -54,6 +54,7 @@ La entrada de Windows está en `notebook/src/desktopMain`. La conexión con Supa
 | `IdeaFilters.kt`, `IdeaRows.kt` | Filtros y tarjetas de la lista |
 | `IdeaEditor.kt` | Estado del editor, guardado y confirmaciones |
 | `DetailsEditor.kt`, `ReminderPanel.kt` | Texto con secciones y opciones del recordatorio |
+| `Mascot.kt` | Dibujo y animaciones de la mascota, y qué hace según el estado de la idea |
 | `DictationDialog.kt` | Texto que se va oyendo al dictar |
 | `Development.kt` | Pantalla del desarrollo de una idea, su estado y sus pruebas a mano, y recuadro común de los avisos |
 | `SettingsScreen.kt`, `ConnectionScreen.kt`, `SyncSection.kt` | Ajustes, conexiones y sincronización |
