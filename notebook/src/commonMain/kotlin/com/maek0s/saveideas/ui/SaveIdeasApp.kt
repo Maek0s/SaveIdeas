@@ -168,6 +168,9 @@ fun SaveIdeasApp(
         if (contents != null && activeProject == ProjectFilter.All) projectKey = null
     }
 
+    // Null once the idea is deleted elsewhere, which goes back to the list.
+    val developing = ideas.find { it.id == developingId }
+
     NotebookTheme(contents?.settings?.appearance ?: Appearance.System, onDark) {
         when {
             // Stays open if the idea is deleted elsewhere: saving brings it back.
@@ -213,6 +216,16 @@ fun SaveIdeasApp(
                     handleBack = handleBack,
                 )
             }
+            developing != null -> DevelopmentScreen(
+                developing, development,
+                onConnection = { developingId = null; model.clearError(); showConnection = true },
+                openConversation = openConversation,
+                onCheck = { text, done -> scope.launch { model.setManualCheck(developing.id, text, done) } },
+                onComplete = { scope.launch { if (model.complete(developing.id)) developingId = null } },
+                error = state.error,
+                onClose = { developingId = null },
+                handleBack = handleBack,
+            )
             manageCategories -> {
                 CategoryManager(
                     categories, model, state,
@@ -253,18 +266,6 @@ fun SaveIdeasApp(
                 val inks = remember(projects, colors) { projectInks(projects, colors) }
                 val connected = development?.settings?.address?.collectAsState()?.value != null
                 val deliveries = development?.deliveries?.collectAsState()?.value.orEmpty()
-                val developing = ideas.find { it.id == developingId }
-                if (developing != null) {
-                    DevelopmentDialog(
-                        developing, development,
-                        onConnection = { developingId = null; openConnection() },
-                        openConversation = openConversation,
-                        onCheck = { text, done -> scope.launch { model.setManualCheck(developing.id, text, done) } },
-                        onComplete = { scope.launch { if (model.complete(developing.id)) developingId = null } },
-                        error = state.error,
-                        onClose = { developingId = null },
-                    )
-                }
                 Box(
                     Modifier.fillMaxWidth().weight(1f).imePadding(),
                     contentAlignment = Alignment.TopCenter,

@@ -1,5 +1,14 @@
 # Pendiente
 
+## APK firmada desde GitHub
+
+Para actualizar el móvil sin cables y sin perder las ideas, la APK que genere GitHub necesita la misma firma que la app instalada.
+
+- [ ] Decidir si la APK se publica en este repositorio, que es público y deja descargarla a cualquiera con cuenta de GitHub, o en uno privado. Lleva dentro la dirección y la clave pública de Supabase.
+- [ ] Guardar como secretos del repositorio el `debug.keystore` del PC donde se compila y los datos de `sync.properties`, sin escribirlos en ningún chat ni archivo del repositorio.
+- [ ] Pedir a Claude que el flujo firme la APK con esos secretos y la deje para descargar.
+- [ ] Antes de instalar la primera, comprobar que las ideas están sincronizadas.
+
 ## Verificación local de la reorganización
 
 Las pruebas y el APK de pruebas ya se han ejecutado en un equipo local. Falta generar el instalador de Windows y completar la comprobación a mano.

@@ -119,7 +119,7 @@ internal fun showsDevelopment(idea: Idea, connected: Boolean, delivery: Delivery
  * conversation. Without [development] or [openConversation], this device cannot do that part.
  */
 @Composable
-internal fun DevelopmentDialog(
+internal fun DevelopmentScreen(
     idea: Idea,
     development: IdeaDevelopment?,
     onConnection: () -> Unit,
@@ -128,6 +128,7 @@ internal fun DevelopmentDialog(
     onComplete: () -> Unit,
     error: String?,
     onClose: () -> Unit,
+    handleBack: NotebookBackHandler,
 ) {
     val deliveries = development?.deliveries?.collectAsState()?.value.orEmpty()
     val connected = development?.settings?.address?.collectAsState()?.value != null
@@ -138,59 +139,70 @@ internal fun DevelopmentDialog(
     val failure = visibleFailure(unconfirmed, delivery)
     val again = button == SendButton.Resend
     val sendable = development != null && canSend(idea, delivery)
-    NotebookDialog(
-        when {
-            button == SendButton.Sending -> "Enviando a desarrollo…"
-            submission != null -> developmentLabel(idea)
-            else -> "¿Enviar a desarrollo?"
-        },
-        idea.title, onClose, closeButton = true,
-        content = {
-            if (failure != null) {
-                NotebookText(
-                    failure.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = notebookColors.danger,
-                )
-            }
-            developmentNotice(idea)?.let {
-                NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            }
-            idea.progress?.takeIf { it.stage == DevelopmentStage.Testing }?.let { progress ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (check in progress.checks) ManualCheckRow(check) { onCheck(check.text, !check.done) }
+    val title = when {
+        button == SendButton.Sending -> "Enviando a desarrollo…"
+        submission != null -> developmentLabel(idea)
+        else -> "¿Enviar a desarrollo?"
+    }
+    handleBack(true, onClose)
+    NotebookScreen(title = title, back = onClose, maxWidth = 680.dp) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                NotebookText(idea.title, Modifier.semantics { heading() }, role = TextRole.Section)
+                if (failure != null) {
+                    NotebookText(
+                        failure.message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = notebookColors.danger,
+                    )
                 }
-                NotebookText(
-                    "Si algo falla, díselo a Claude en la conversación.",
-                    role = TextRole.Small, color = notebookColors.secondary,
-                )
+                developmentNotice(idea)?.let {
+                    NotebookText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                idea.progress?.takeIf { it.stage == DevelopmentStage.Testing }?.let { progress ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (check in progress.checks) ManualCheckRow(check) { onCheck(check.text, !check.done) }
+                    }
+                    NotebookText(
+                        "Si algo falla, díselo a Claude en la conversación.",
+                        role = TextRole.Small, color = notebookColors.secondary,
+                    )
+                }
+                idea.answer?.let { AnswerText(it.text) }
+                EditorError(error)
+                if (submission != null) NotebookText("Enviada el ${shortDate(submission.sentAt)}.", color = notebookColors.secondary)
+                if (sendable) {
+                    NotebookText(
+                        if (again) "Si la envías de nuevo, Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
+                        else "Claude empezará a trabajar en ella en la nube.",
+                        color = notebookColors.secondary,
+                    )
+                }
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                if (idea.needsUser) NotebookButton("Completar", onComplete, style = ActionStyle.Secondary, icon = Glyph.Check)
+                if (sendable) {
+                    if (connected) {
+                        NotebookButton(
+                            if (again) "Enviar de nuevo" else "Enviar",
+                            { development?.send(idea.id, confirmed = again); onClose() },
+                            style = if (submission == null) ActionStyle.Primary else ActionStyle.Secondary, icon = Glyph.Send,
+                        )
+                    } else {
+                        NotebookButton("Conexión", onConnection, style = ActionStyle.Secondary, icon = Glyph.Link)
+                    }
+                }
+                if (submission != null && openConversation != null) {
+                    val label = if (idea.answer == null) "Ver en Claude" else "Responder en Claude"
+                    NotebookButton(label, { openConversation(submission.conversationUrl) })
+                }
+                }
             }
-            idea.answer?.let { AnswerText(it.text) }
-            EditorError(error)
-            if (submission != null) NotebookText("Enviada el ${shortDate(submission.sentAt)}.", color = notebookColors.secondary)
-            if (sendable) {
-                NotebookText(
-                    if (again) "Si la envías de nuevo, Claude iniciará otro desarrollo y volverá a consumir tu suscripción."
-                    else "Claude empezará a trabajar en ella en la nube.",
-                    color = notebookColors.secondary,
-                )
-            }
-        },
-    ) {
-        if (idea.needsUser) NotebookButton("Completar", onComplete, style = ActionStyle.Secondary, icon = Glyph.Check)
-        if (sendable) {
-            if (connected) {
-                NotebookButton(
-                    if (again) "Enviar de nuevo" else "Enviar",
-                    { development?.send(idea.id, confirmed = again); onClose() },
-                    style = if (submission == null) ActionStyle.Primary else ActionStyle.Secondary, icon = Glyph.Send,
-                )
-            } else {
-                NotebookButton("Conexión", onConnection, style = ActionStyle.Secondary, icon = Glyph.Link)
-            }
-        }
-        if (submission != null && openConversation != null) {
-            val label = if (idea.answer == null) "Ver en Claude" else "Responder en Claude"
-            NotebookButton(label, { openConversation(submission.conversationUrl) })
         }
     }
 }

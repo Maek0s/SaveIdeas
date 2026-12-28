@@ -19,6 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.domain.IdeaDraft
+import com.maek0s.saveideas.domain.ManualCheck
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -127,6 +128,26 @@ class NotebookFlowsTest {
         waitFor(button("Enviar a desarrollo"))
         press(button("Más tarde"))
         waitFor(titleField)
+    }
+
+    @Test
+    fun whatIsLeftToTryIsTickedInItsOwnScreen() {
+        val checks = listOf(ManualCheck("Abrir la app"), ManualCheck("Girar la pantalla"))
+        runBlocking {
+            val id = notebook.save(IdeaDraft("Luz", ""), null).idea.id
+            notebook.recordSubmission(id, "https://claude.ai/code/session_test")
+            val merged = System.currentTimeMillis() + 1_000
+            val url = "https://github.com/a/b/pull/1"
+            notebook.followProposals(listOf(Proposal(id, url, open = false, mergedAt = merged, checks = checks)))
+        }
+
+        press(hasContentDescription("Ver el desarrollo de: Luz"))
+        press(hasText("Abrir la app") and hasClickAction())
+
+        screen.waitUntil(WAIT) { ideas().single().progress?.checks?.first()?.done == true }
+        screen.onNode(isDialog()).assertDoesNotExist()
+        press(hasContentDescription("Volver"))
+        waitFor(button("Nueva idea"))
     }
 
     @Test
