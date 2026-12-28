@@ -101,9 +101,11 @@ class NotebookFlowsTest {
         press(hasContentDescription("Filtros"))
         press(hasContentDescription("Administrar proyectos"))
         press(hasContentDescription("Editar proyecto: Recetario"))
-        press(hasContentDescription("Icono: Libro"))
-        press(hasContentDescription("Color: Turquesa"))
-        press(button("Guardar proyecto"))
+        // On a small screen the keyboard covers part of the form.
+        for (option in listOf(hasContentDescription("Icono: Libro"), hasContentDescription("Color: Turquesa"), button("Guardar proyecto"))) {
+            waitFor(option)
+            screen.onNode(option).performScrollTo().performClick()
+        }
 
         screen.waitUntil(WAIT) { notebook.contents.value?.projects?.single()?.style == ProjectStyle(ProjectIcon.Book, ProjectColor.Teal) }
     }

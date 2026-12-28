@@ -151,6 +151,7 @@ internal fun DevelopmentScreen(
                 Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                Mascot(mascotMood(idea, delivery), Modifier.size(112.dp).align(Alignment.CenterHorizontally))
                 NotebookText(idea.title, Modifier.semantics { heading() }, role = TextRole.Section)
                 if (failure != null) {
                     NotebookText(
@@ -255,6 +256,21 @@ internal fun WaitingRow(summary: String, enabled: Boolean, onOpen: () -> Unit) {
         Mark(Glyph.Bell, ink.text)
         NotebookText(summary, Modifier.weight(1f), role = TextRole.Action, color = ink.text)
         Mark(Glyph.Forward, ink.text)
+    }
+}
+
+/** Shown over the list while an idea is on its way: sending closes the screen of the idea. */
+@Composable
+internal fun SendingRow() {
+    val ink = notebookColors.development
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(notebookColors.panel)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Mascot(MascotMood.Sending, Modifier.size(56.dp))
+        NotebookText("Doblez está enviando tu idea…", Modifier.weight(1f), role = TextRole.Action, color = ink.text)
     }
 }
 

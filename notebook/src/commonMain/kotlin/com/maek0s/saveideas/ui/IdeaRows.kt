@@ -67,10 +67,7 @@ internal fun EmptyNotebook(title: String, hint: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            Modifier.padding(bottom = 10.dp).size(72.dp).clip(RoundedCornerShape(24.dp)).background(colors.brandSubtle),
-            contentAlignment = Alignment.Center,
-        ) { Mark(Glyph.Brand, colors.brandText, Modifier.size(36.dp)) }
+        StillMascot(Modifier.padding(bottom = 10.dp).size(96.dp))
         NotebookText(title, role = TextRole.Card, align = TextAlign.Center)
         NotebookText(hint, role = TextRole.Small, color = colors.secondary, align = TextAlign.Center)
     }
