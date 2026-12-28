@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.application.Dictation
 import com.maek0s.saveideas.application.IdeaDevelopment
 import com.maek0s.saveideas.application.IdeaNotebook
@@ -378,6 +379,9 @@ fun SaveIdeasApp(
                                         }
                                     }
                                 }
+                            }
+                            if (Delivery.Sending in deliveries.values) {
+                                item(key = "sending") { SendingRow() }
                             }
                             if (waiting != null && !completed && !sentOnly) {
                                 item(key = "waiting") {
