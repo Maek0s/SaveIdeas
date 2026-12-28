@@ -109,7 +109,8 @@ internal fun Idea.asCopy(id: String, now: Long) = Idea(
  * A reminder that fired is not an edit; changing it in the editor also changes [Idea.updatedAt]. Nor is what was
  * learnt of its development, which would bring back an idea deleted elsewhere.
  */
-private fun Idea.isEditOf(base: Idea) = copy(remindAt = null, progress = null) != base.copy(remindAt = null, progress = null)
+private fun Idea.isEditOf(base: Idea) = copy(remindAt = null, progress = null, answer = null) !=
+    base.copy(remindAt = null, progress = null, answer = null)
 
 /** When both sides changed a value, the one that reached the server first stays. */
 internal fun <T> mergeValue(base: T, local: T, remote: T): T = if (remote == base) local else remote
@@ -148,6 +149,9 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Id
         submission == local.submission -> local.progress
         else -> remote.progress
     }
+    // The one read last: each device notes when it first saw it.
+    val answer = if (local.answer?.text == remote.answer?.text) remote.answer
+    else listOfNotNull(remote.answer, local.answer).maxByOrNull { it.receivedAt }
     val (completion, reopenedAt) = merged { it.completion to it.reopenedAt }
     return remote.copy(
         favorite = merged(Idea::favorite),
@@ -162,6 +166,7 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Id
         reopenedAt = reopenedAt,
         unfinished = merged(Idea::unfinished),
         progress = progress,
+        answer = answer,
         legacyTags = merged(Idea::legacyTags),
     )
 }

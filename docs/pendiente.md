@@ -19,7 +19,7 @@ Instala encima de la versión anterior, sin desinstalarla, y con una copia del c
 - [ ] Crear, editar y eliminar una idea, también descartando cambios.
 - [ ] Buscar y filtrar por favoritas, categoría, proyecto y **Por terminar**.
 - [ ] En el editor, cambiar estado, proyecto y categorías, y abrir sus administradores.
-- [ ] Completar una idea y recuperarla con **Volver a ideas**.
+- [ ] Completar una idea y recuperarla con **Marcar como pendiente**.
 - [ ] Poner un recordatorio y recibir el aviso.
 - [ ] Android: con las notificaciones desactivadas, dejar vencer un recordatorio, pulsar **Activar** y recibirlo.
 - [ ] Android: capturar una idea desde el widget.

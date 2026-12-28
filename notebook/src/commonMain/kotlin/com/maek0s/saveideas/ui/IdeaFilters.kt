@@ -92,14 +92,13 @@ internal fun FilterPanel(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(notebookColors.panel).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Chips {
+        // Only pending ideas can be favorites, unfinished or sent.
+        if (unfinishedCount != null) Chips {
             FilterChip("Favoritas", filters.favorites, enabled, icon = Glyph.Star, multiple = true) {
                 onChange(filters.copy(favorites = !filters.favorites))
             }
-            if (unfinishedCount != null) {
-                FilterChip("Por terminar ($unfinishedCount)", filters.unfinished, enabled, icon = Glyph.Edit, multiple = true) {
-                    onChange(filters.copy(unfinished = !filters.unfinished))
-                }
+            FilterChip("Por terminar ($unfinishedCount)", filters.unfinished, enabled, icon = Glyph.Edit, multiple = true) {
+                onChange(filters.copy(unfinished = !filters.unfinished))
             }
             if (sentCount != null) {
                 FilterChip("Enviadas ($sentCount)", filters.sent, enabled, icon = Glyph.Send, multiple = true) {

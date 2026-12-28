@@ -175,21 +175,29 @@ internal fun IdeaCard(
                             Badge("Envío sin completar", Ink(colors.danger, colors.dangerSurface))
                         idea.submission != null -> Badge(developmentLabel(idea), developmentInk(idea, colors))
                     }
+                    if (idea.answer != null && idea.completion == null) Badge("Claude respondió", colors.development)
                     idea.remindAt?.let { Badge(reminderMoment(it), Ink(colors.text, colors.well), Glyph.Bell) }
                     for (category in categories) Badge(category, Ink(colors.secondary, colors.well))
                     NotebookText(date, role = TextRole.Caption, color = colors.secondary)
                 }
             }
             Column {
-                IconAction(Glyph.Star, "Favorita: ${idea.title}", onFavorite, enabled = enabled, checked = idea.favorite)
+                if (idea.completion == null) {
+                    IconAction(Glyph.Star, "Favorita: ${idea.title}", onFavorite, enabled = enabled, checked = idea.favorite)
+                }
                 if (onDevelopment != null) {
                     val sent = idea.submission != null
                     val testing = idea.progress?.stage == DevelopmentStage.Testing
                     IconAction(
-                        if (testing) Glyph.Checkbox else Glyph.Send,
+                        when {
+                            // A completed idea cannot be sent: the button only shows how it went.
+                            idea.completion != null -> Glyph.Link
+                            testing -> Glyph.Checkbox
+                            else -> Glyph.Send
+                        },
                         "${if (sent) "Ver el desarrollo de" else "Enviar a desarrollo"}: ${idea.title}", onDevelopment,
                         enabled = enabled, tint = if (sent) developmentInk(idea, colors).text else null,
-                        filled = sent && !testing,
+                        filled = sent && !testing && idea.completion == null,
                     )
                 }
             }

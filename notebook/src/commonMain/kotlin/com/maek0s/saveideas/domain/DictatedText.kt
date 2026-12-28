@@ -32,7 +32,7 @@ private fun startsWith(words: List<String>, start: Int, name: String): Boolean {
     return heard == name
 }
 
-private fun words(text: String): List<String> =
+internal fun words(text: String): List<String> =
     WORD.findAll(text.lowercase()).map { word -> word.value.map(::withoutAccent).joinToString("") }.toList()
 
 private fun withoutAccent(letter: Char): Char = when (letter) {

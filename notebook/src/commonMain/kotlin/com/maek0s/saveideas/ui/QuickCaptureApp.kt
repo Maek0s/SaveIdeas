@@ -101,6 +101,7 @@ private fun IdeaCreationApp(
             sectionTitles = contents?.settings?.sectionTitles.orEmpty(),
             sync = sync,
             dictation = dictation,
+            ideas = contents?.ideas.orEmpty(),
             // The names of the projects help to recognize them.
             dictateOnOpen = dictateOnOpen && contents != null,
         )

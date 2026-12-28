@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -29,6 +30,12 @@ import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
+import com.maek0s.saveideas.domain.TITLE_LIMIT
+import com.maek0s.saveideas.domain.categoriesFromTitle
+import com.maek0s.saveideas.domain.freeTitle
+import com.maek0s.saveideas.domain.ideaWithTitle
+import com.maek0s.saveideas.domain.projectFromTitle
+import com.maek0s.saveideas.domain.titleKey
 import com.maek0s.saveideas.domain.asDraft
 import com.maek0s.saveideas.domain.mentionedProject
 import com.maek0s.saveideas.domain.suggestedProjectName
@@ -70,7 +77,9 @@ internal fun unsavedChanges(draft: IdeaDraft, stored: IdeaDraft): Boolean =
  *
  * In a stored idea only the text waits to be saved; the rest is stored as soon as it changes.
  *
- * With [development], saving a new idea that is ready ends by offering to send it.
+ * [ideas] are all those of the notebook: two cannot have the same title.
+ *
+ * With [development], an idea that is saved as ready when it is new or was unfinished ends by offering to send it.
  *
  * [dictation] is null where there is none; it starts by itself once when [dictateOnOpen] becomes true.
  */
@@ -98,6 +107,7 @@ internal fun IdeaEditor(
     sync: SyncAccess? = null,
     dictation: Dictation? = null,
     dictateOnOpen: Boolean = false,
+    ideas: List<Idea> = emptyList(),
 ) {
     val (busy, error) = state
     val idea = stored ?: opened
@@ -114,6 +124,14 @@ internal fun IdeaEditor(
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     // The idea just stored that is being offered to send.
     var offered by rememberSaveable { mutableStateOf<String?>(null) }
+    // Whether that offer came from changing the state, so the editor stays open if it waits.
+    var offeredByState by rememberSaveable { mutableStateOf(false) }
+    var wasUnfinished by rememberSaveable { mutableStateOf(initial.unfinished) }
+    // The title whose words were already used to choose the project and the categories.
+    var matchedTitle by rememberSaveable { mutableStateOf(initial.title) }
+    var titleHadFocus by remember { mutableStateOf(false) }
+    // The replacement proposed for a title that another idea has.
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var managing by rememberSaveable { mutableStateOf<Managing?>(null) }
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
@@ -200,7 +218,21 @@ internal fun IdeaEditor(
         null -> Unit
     }
 
-    fun draft() = IdeaDraft(title, withoutEmptySections(details), selectedIds, selectedProjectId, remindAt, unfinished)
+    // Read from the state each time: the title may have just chosen them.
+    fun draft() = IdeaDraft(
+        title, withoutEmptySections(details), categoryIds.filter(availableIds::contains),
+        projectId?.takeIf(projectIds::contains), remindAt, unfinished,
+    )
+    /** Chooses the project, if there is none, and adds the categories that the words of a new title point to. */
+    fun classify() {
+        if (completion != null || titleKey(title) == titleKey(matchedTitle)) return
+        matchedTitle = title
+        if (projectId?.takeIf(projectIds::contains) == null) projectFromTitle(title, projects)?.let { projectId = it.id }
+        categoryIds = (categoryIds + categoriesFromTitle(title, categories).map(IdeaCategory::id)).distinct()
+    }
+    /** The other idea with the title, when the title is not the one that was opened. */
+    fun takenBy(written: String): Idea? =
+        if (titleKey(written) == titleKey(initial.title)) null else ideaWithTitle(written, ideas, idea?.id)
     /** Compares with what was opened: a change made elsewhere is not something the user wrote. */
     fun hasUnsavedChanges(): Boolean = unsavedChanges(draft(), initial)
     val close = {
@@ -223,16 +255,29 @@ internal fun IdeaEditor(
         titleFocus.requestFocus()
         return false
     }
+    fun requireFreeTitle(): Boolean {
+        if (takenBy(title) == null) return true
+        renaming = freeTitle(title, ideas, idea?.id)
+        return false
+    }
+    fun canOffer(saved: Idea) =
+        saved.completion == null && saved.submission == null && saved.unconfirmedSendAt == null
     val canSave = stored == null || hasUnsavedChanges()
     val save: () -> Unit = {
-        if (requireTitle()) scope.launch {
-            val new = idea == null
-            val saved = onSave(draft())
-            val connected = development?.settings?.address?.value != null
-            when {
-                saved == null -> Unit
-                offersDevelopment(new, unfinished, connected) -> offered = saved.id
-                else -> onClose()
+        if (requireTitle() && requireFreeTitle()) {
+            classify()
+            scope.launch {
+                val new = idea == null
+                val saved = onSave(draft())
+                val connected = development?.settings?.address?.value != null
+                when {
+                    saved == null -> Unit
+                    canOffer(saved) && offersDevelopment(new, unfinished, connected, wasUnfinished) -> {
+                        offeredByState = false
+                        offered = saved.id
+                    }
+                    else -> onClose()
+                }
             }
         }
     }
@@ -246,7 +291,7 @@ internal fun IdeaEditor(
         unfinished = saved.unfinished
     }
     fun complete(onComplete: suspend (Idea) -> Boolean) {
-        if (!requireTitle()) return
+        if (!requireTitle() || !requireFreeTitle()) return
         scope.launch {
             // Saving counts as an edit, so an idea without changes keeps its date. One deleted elsewhere comes back.
             val saved = if (stored == null || hasUnsavedChanges()) saveInPlace() ?: return@launch else stored
@@ -257,7 +302,16 @@ internal fun IdeaEditor(
     val chosenInk = Ink(colors.brandText, colors.brandSubtle)
     val status = @Composable { modifier: Modifier ->
         if (completion == null) StatusSwitch(unfinished, !busy, modifier) { chosen ->
+            if (chosen) wasUnfinished = true
             arrange({ unfinished = chosen }) { it.copy(unfinished = chosen) }
+            // With nothing else to save there is no other moment to offer it.
+            val connected = development?.settings?.address?.value != null
+            if (stored != null && !hasUnsavedChanges() && canOffer(stored) &&
+                offersDevelopment(false, chosen, connected, wasUnfinished)
+            ) {
+                offeredByState = true
+                offered = stored.id
+            }
         }
     }
     when (confirm) {
@@ -294,25 +348,59 @@ internal fun IdeaEditor(
         )
     }
     if (offered != null) {
+        val later: () -> Unit = {
+            if (offeredByState) {
+                offered = null
+            } else {
+                onClose()
+            }
+        }
         DevelopmentOffer(
             title,
             onSend = {
                 offered?.let { development?.send(it) }
                 onClose()
             },
-            onLater = onClose,
+            onLater = later,
         )
+    }
+    renaming?.let { replacement ->
+        val valid = replacement.isNotBlank() && takenBy(replacement) == null
+        NotebookDialog(
+            "Ya tienes una idea con ese título", title, { renaming = null }, Glyph.Edit,
+            content = {
+                NotebookField(
+                    value = replacement,
+                    onValueChange = { if (it.length <= TITLE_LIMIT) renaming = it },
+                    label = "Nuevo título",
+                    placeholder = "Título",
+                    modifier = Modifier.fillMaxWidth(),
+                    issue = if (valid) null else "Escribe un título que no tenga otra idea.",
+                )
+            },
+        ) {
+            NotebookButton("Cancelar", { renaming = null }, style = ActionStyle.Quiet)
+            NotebookButton("Guardar", { title = replacement; renaming = null; save() }, enabled = valid && !busy)
+        }
     }
     val body: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(if (overlay) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             NotebookField(
                 value = title,
-                onValueChange = { if (it.length <= 140) { title = it; titleError = false } },
+                onValueChange = { if (it.length <= TITLE_LIMIT) { title = it; titleError = false } },
                 label = "Título (obligatorio)",
                 placeholder = "Título",
-                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
+                modifier = Modifier.fillMaxWidth().focusRequester(titleFocus).onFocusChanged {
+                    // An idea already stored is classified when it is saved, so discarding leaves it as it was.
+                    if (titleHadFocus && !it.isFocused && stored == null) classify()
+                    titleHadFocus = it.isFocused
+                },
                 visibleLabel = false,
-                issue = if (titleError) "Escribe un título para guardar la idea." else null,
+                issue = when {
+                    titleError -> "Escribe un título para guardar la idea."
+                    takenBy(title) != null -> "Ya tienes una idea con ese título."
+                    else -> null
+                },
                 readOnly = busy,
                 underlined = true,
                 textRole = if (overlay) TextRole.Section else TextRole.Page,
@@ -415,7 +503,7 @@ internal fun IdeaEditor(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (onComplete != null) {
                         NotebookButton(
-                            if (completion == null) "Completar idea" else "Volver a ideas", { complete(onComplete) },
+                            if (completion == null) "Completar idea" else "Marcar como pendiente", { complete(onComplete) },
                             style = ActionStyle.Secondary, icon = if (completion == null) Glyph.Check else null,
                             enabled = !busy && !sending,
                         )
@@ -428,6 +516,7 @@ internal fun IdeaEditor(
                     }
                 }
             }
+            if (stored != null && offered == null) IdeaHistory(stored)
         }
     }
     if (overlay) {

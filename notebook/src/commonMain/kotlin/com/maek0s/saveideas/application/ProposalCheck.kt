@@ -32,6 +32,8 @@ data class Proposal(
     val attention: String? = null,
     /** What the user should try once it is accepted. */
     val checks: List<ManualCheck> = emptyList(),
+    /** What is answered to the user; null when there is nothing. */
+    val answer: String? = null,
 )
 
 /** Boundary for reading the change proposals of the user's projects. */
