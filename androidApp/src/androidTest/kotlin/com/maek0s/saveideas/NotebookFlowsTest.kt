@@ -102,6 +102,20 @@ class NotebookFlowsTest {
     }
 
     @Test
+    fun theProjectIsChosenOnLeavingTheTitle() {
+        runBlocking { notebook.createProject("Recetario") }
+
+        press(button("Nueva idea"))
+        waitFor(titleField)
+        screen.onNode(titleField).performTextInput("Mejorar el recetario")
+        screen.onNode(hasContentDescription("Proyecto: ninguno")).assertExists()
+        press(hasContentDescription("Detalles"))
+
+        waitFor(hasContentDescription("Proyecto: Recetario"))
+        assertEquals(0, ideas().size)
+    }
+
+    @Test
     fun aCompletedIdeaHasNoStarUntilItIsPendingAgain() {
         runBlocking { notebook.complete(notebook.save(IdeaDraft("Luz", ""), null).idea.id) }
         val star = hasContentDescription("Favorita: Luz")
