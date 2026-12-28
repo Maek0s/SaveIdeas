@@ -58,6 +58,7 @@ internal fun FilterGroup(
     }
 }
 
+/** The color of [dot] goes to the [icon] when there is one. */
 @Composable
 internal fun FilterChip(
     label: String,
@@ -79,8 +80,8 @@ internal fun FilterChip(
             Modifier.selectable(selected, interactions, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         },
     ) {
-        if (icon != null) Mark(icon, content, Modifier.size(16.dp), filled = selected)
-        if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(if (selected) content else dot))
+        if (icon != null) Mark(icon, if (selected) content else dot ?: content, Modifier.size(16.dp), filled = selected)
+        else if (dot != null) Box(Modifier.size(10.dp).clip(CircleShape).background(if (selected) content else dot))
         NotebookText(label, role = TextRole.Action, color = content, maxLines = 1)
     }
 }
@@ -100,16 +101,16 @@ internal fun RemovableChip(label: String, ink: Ink? = null, onRemove: () -> Unit
     }
 }
 
-/** A chip that does something. With [open] it opens and closes its options, and says which it is. */
+/** A chip that does something; without [label] it only shows its icon. With [open] it opens and closes its options, and says which it is. */
 @Composable
 internal fun ActionChip(
-    label: String,
+    label: String?,
     icon: Glyph,
     enabled: Boolean,
     modifier: Modifier = Modifier,
     ink: Ink? = null,
     open: Boolean? = null,
-    description: String = label,
+    description: String = label.orEmpty(),
     onClick: () -> Unit,
 ) {
     val colors = notebookColors
@@ -124,7 +125,9 @@ internal fun ActionChip(
         marked = open == true,
     ) {
         Mark(icon, content, Modifier.size(16.dp))
-        NotebookText(label, Modifier.weight(1f, fill = false).clearAndSetSemantics { }, role = TextRole.Action, color = content, maxLines = 1)
+        if (label != null) {
+            NotebookText(label, Modifier.weight(1f, fill = false).clearAndSetSemantics { }, role = TextRole.Action, color = content, maxLines = 1)
+        }
     }
 }
 

@@ -9,8 +9,6 @@ import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.categoriesFromTitle
-import com.maek0s.saveideas.domain.freeTitle
-import com.maek0s.saveideas.domain.ideaWithTitle
 import com.maek0s.saveideas.domain.projectFromTitle
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
 import kotlin.test.Test
@@ -22,22 +20,6 @@ import okio.fakefilesystem.FakeFileSystem
 
 class IdeaImprovementsTest {
     private val idea = Idea("a", "Luz de otoño", "", favorite = false, createdAt = 1, updatedAt = 1)
-
-    @Test
-    fun aTitleIsTakenWhateverItsCaseAccentsAndSpaces() {
-        val song = idea.copy(title = "Canción de otoño")
-        assertEquals(song, ideaWithTitle("  CANCION  de OTOÑO ", listOf(song), exceptId = null))
-        assertNull(ideaWithTitle("Canción de otono", listOf(song), exceptId = null))
-        assertNull(ideaWithTitle("Luz de otoño", listOf(idea), exceptId = "a"))
-        assertNull(ideaWithTitle(" ", listOf(idea.copy(title = "")), exceptId = null))
-    }
-
-    @Test
-    fun theReplacementIsTheFirstFreeNumberAndFits() {
-        val ideas = listOf(idea, idea.copy(id = "b", title = "Luz de otoño (2)"))
-        assertEquals("Luz de otoño (3)", freeTitle("Luz de otoño", ideas, exceptId = null))
-        assertEquals(140, freeTitle("a".repeat(140), ideas, exceptId = null).length)
-    }
 
     @Test
     fun aWordOfTheTitleChoosesTheOnlyProjectThatHasIt() {

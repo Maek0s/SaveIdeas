@@ -17,6 +17,8 @@ import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.ManualCheck
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.ProjectColor
+import com.maek0s.saveideas.domain.ProjectIcon
 import com.maek0s.saveideas.domain.NotebookSettings
 import com.maek0s.saveideas.domain.ReminderPreset
 import kotlin.test.Test
@@ -270,6 +272,15 @@ class NotebookMergeTest {
         fun named(name: String) = NotebookContents(projects = listOf(IdeaProject("p", name)))
         assertEquals(named("Allí"), Sync(named("App")).merge(named("Aquí"), named("Allí")))
         assertEquals(named("Aquí"), Sync(named("App")).merge(named("Aquí"), named("App"), resent = true))
+    }
+
+    @Test
+    fun theNameTheIconAndTheColorOfAProjectAreMergedApart() {
+        fun styled(name: String, icon: ProjectIcon?, color: ProjectColor?) =
+            NotebookContents(projects = listOf(IdeaProject("p", name, icon, color)))
+        val merged = Sync(styled("App", null, null))
+            .merge(styled("App", ProjectIcon.Phone, ProjectColor.Teal), styled("Web", null, ProjectColor.Pink))
+        assertEquals(styled("Web", ProjectIcon.Phone, ProjectColor.Pink), merged)
     }
 
     @Test

@@ -111,7 +111,9 @@ internal fun FilterPanel(
             FilterChip("Todos", filters.project == ProjectFilter.All, enabled) { choose(ProjectFilter.All) }
             for (project in projects) {
                 val option = ProjectFilter.Only(project.id)
-                FilterChip(project.name, filters.project == option, enabled, dot = inks[project.id]?.text) { choose(option) }
+                FilterChip(project.name, filters.project == option, enabled, icon = project.icon?.glyph, dot = inks[project.id]?.text) {
+                    choose(option)
+                }
             }
             FilterChip("Sin proyecto", filters.project == ProjectFilter.Unassigned, enabled) { choose(ProjectFilter.Unassigned) }
         }

@@ -10,7 +10,7 @@ El flujo **Verificar** de GitHub Actions tiene tres trabajos:
 | Pruebas y APK de Android | Las pruebas de Android sin dispositivo y que el APK compila |
 | Pruebas en un emulador de Android | La app real en un emulador ([`NotebookFlowsTest`](../androidApp/src/androidTest/kotlin/com/maek0s/saveideas/NotebookFlowsTest.kt)) |
 
-El emulador comprueba: cambiar un título repetido, elegir proyecto por el título (al guardar y al salir del campo), marcar como pendiente una idea completada, ofrecer el envío al pasar a **Preparada** y el aviso de una respuesta de Claude. No envía nada ni usa claves reales. Si falla, la ejecución guarda el informe en **informe-emulador**.
+El emulador comprueba: numerar un título repetido, elegir el icono y el color de un proyecto, elegir proyecto por el título (al guardar y al salir del campo), marcar como pendiente una idea completada, ofrecer el envío al pasar a **Preparada** y el aviso de una respuesta de Claude. No envía nada ni usa claves reales. Si falla, la ejecución guarda el informe en **informe-emulador**.
 
 Con un dispositivo o emulador conectado, las mismas pruebas se ejecutan en tu equipo. **Vacían el cuaderno de la app instalada**, así que usa solo un emulador o un dispositivo sin ideas:
 

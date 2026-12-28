@@ -32,8 +32,7 @@ import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.TITLE_LIMIT
 import com.maek0s.saveideas.domain.categoriesFromTitle
-import com.maek0s.saveideas.domain.freeTitle
-import com.maek0s.saveideas.domain.ideaWithTitle
+import com.maek0s.saveideas.domain.numberedTitle
 import com.maek0s.saveideas.domain.projectFromTitle
 import com.maek0s.saveideas.domain.titleKey
 import com.maek0s.saveideas.domain.asDraft
@@ -130,8 +129,6 @@ internal fun IdeaEditor(
     // The title whose words were already used to choose the project and the categories.
     var matchedTitle by rememberSaveable { mutableStateOf(initial.title) }
     var titleHadFocus by remember { mutableStateOf(false) }
-    // The replacement proposed for a title that another idea has.
-    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var managing by rememberSaveable { mutableStateOf<Managing?>(null) }
     var titleFocusedOnOpen by rememberSaveable { mutableStateOf(false) }
     var titleError by rememberSaveable { mutableStateOf(false) }
@@ -230,9 +227,10 @@ internal fun IdeaEditor(
         if (projectId?.takeIf(projectIds::contains) == null) projectFromTitle(title, projects)?.let { projectId = it.id }
         categoryIds = (categoryIds + categoriesFromTitle(title, categories).map(IdeaCategory::id)).distinct()
     }
-    /** The other idea with the title, when the title is not the one that was opened. */
-    fun takenBy(written: String): Idea? =
-        if (titleKey(written) == titleKey(initial.title)) null else ideaWithTitle(written, ideas, idea?.id)
+    // What a title that is taken becomes, when it is not the one that was opened.
+    val numbered = remember(title, ideas, idea?.id, initial.title) {
+        if (titleKey(title) == titleKey(initial.title)) null else numberedTitle(title, ideas, idea?.id)
+    }
     /** Compares with what was opened: a change made elsewhere is not something the user wrote. */
     fun hasUnsavedChanges(): Boolean = unsavedChanges(draft(), initial)
     val close = {
@@ -255,16 +253,11 @@ internal fun IdeaEditor(
         titleFocus.requestFocus()
         return false
     }
-    fun requireFreeTitle(): Boolean {
-        if (takenBy(title) == null) return true
-        renaming = freeTitle(title, ideas, idea?.id)
-        return false
-    }
     fun canOffer(saved: Idea) =
         saved.completion == null && saved.submission == null && saved.unconfirmedSendAt == null
     val canSave = stored == null || hasUnsavedChanges()
     val save: () -> Unit = {
-        if (requireTitle() && requireFreeTitle()) {
+        if (requireTitle()) {
             classify()
             scope.launch {
                 val new = idea == null
@@ -274,6 +267,7 @@ internal fun IdeaEditor(
                     saved == null -> Unit
                     canOffer(saved) && offersDevelopment(new, unfinished, connected, wasUnfinished) -> {
                         offeredByState = false
+                        title = saved.title
                         offered = saved.id
                     }
                     else -> onClose()
@@ -291,7 +285,7 @@ internal fun IdeaEditor(
         unfinished = saved.unfinished
     }
     fun complete(onComplete: suspend (Idea) -> Boolean) {
-        if (!requireTitle() || !requireFreeTitle()) return
+        if (!requireTitle()) return
         scope.launch {
             // Saving counts as an edit, so an idea without changes keeps its date. One deleted elsewhere comes back.
             val saved = if (stored == null || hasUnsavedChanges()) saveInPlace() ?: return@launch else stored
@@ -364,25 +358,6 @@ internal fun IdeaEditor(
             onLater = later,
         )
     }
-    renaming?.let { replacement ->
-        val valid = replacement.isNotBlank() && takenBy(replacement) == null
-        NotebookDialog(
-            "Ya tienes una idea con ese título", title, { renaming = null }, Glyph.Edit,
-            content = {
-                NotebookField(
-                    value = replacement,
-                    onValueChange = { if (it.length <= TITLE_LIMIT) renaming = it },
-                    label = "Nuevo título",
-                    placeholder = "Título",
-                    modifier = Modifier.fillMaxWidth(),
-                    issue = if (valid) null else "Escribe un título que no tenga otra idea.",
-                )
-            },
-        ) {
-            NotebookButton("Cancelar", { renaming = null }, style = ActionStyle.Quiet)
-            NotebookButton("Guardar", { title = replacement; renaming = null; save() }, enabled = valid && !busy)
-        }
-    }
     val body: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(if (overlay) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             NotebookField(
@@ -396,15 +371,15 @@ internal fun IdeaEditor(
                     titleHadFocus = it.isFocused
                 },
                 visibleLabel = false,
-                issue = when {
-                    titleError -> "Escribe un título para guardar la idea."
-                    takenBy(title) != null -> "Ya tienes una idea con ese título."
-                    else -> null
-                },
+                issue = if (titleError) "Escribe un título para guardar la idea." else null,
                 readOnly = busy,
                 underlined = true,
                 textRole = if (overlay) TextRole.Section else TextRole.Page,
             )
+            // Once stored, the idea itself has that title.
+            if (numbered != null && !busy && offered == null) {
+                NotebookText("Ya existe: se guardará como «$numbered».", role = TextRole.Small, color = colors.secondary)
+            }
             LaunchedEffect(focusTitleOnOpen, busy) {
                 if (focusTitleOnOpen && !busy && !titleFocusedOnOpen) {
                     titleFocusedOnOpen = titleFocus.requestFocus()
@@ -416,24 +391,29 @@ internal fun IdeaEditor(
                     titleAfterDictation = false
                 }
             }
-            // Closed, each one takes a word; only the one being changed shows its options.
-            Chips {
+            // Always in one row; only the one being changed shows its options.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val shared = Modifier.weight(1f, fill = false)
                 fun toggle(chosen: Panel) { panel = if (panel == chosen) null else chosen }
                 val project = projects.find { it.id == selectedProjectId }
                 ActionChip(
-                    project?.name ?: "Proyecto", Glyph.Folder, enabled = !busy, ink = inks[selectedProjectId],
+                    project?.name ?: "Proyecto", project?.icon?.glyph ?: Glyph.Folder, !busy, shared, ink = inks[selectedProjectId],
                     open = panel == Panel.Project, description = "Proyecto: ${project?.name ?: "ninguno"}",
                 ) { toggle(Panel.Project) }
                 val names = categories.filter { it.id in selectedIds }.map { it.name }
                 ActionChip(
-                    categoriesLabel(names), Glyph.Tag, enabled = !busy, ink = chosenInk.takeIf { names.isNotEmpty() },
+                    categoriesLabel(names), Glyph.Tag, !busy, shared, ink = chosenInk.takeIf { names.isNotEmpty() },
                     open = panel == Panel.Categories, description = "Categorías: ${names.joinToString().ifEmpty { "ninguna" }}",
                 ) { toggle(Panel.Categories) }
                 if (completion == null) {
                     ActionChip(
-                        reminderLabel(remindAt), Glyph.Bell, enabled = !busy, ink = chosenInk.takeIf { remindAt != null },
+                        null, Glyph.Bell, enabled = !busy, ink = chosenInk.takeIf { remindAt != null },
                         open = panel == Panel.Reminder,
-                        description = if (remindAt == null) "Recordar en ${defaultReminder.label}" else "Recordatorio: ${reminderLabel(remindAt)}",
+                        description = remindAt?.let { "Recordatorio: ${reminderLabel(it)}" } ?: "Recordar en ${defaultReminder.label}",
                     ) {
                         // The first press is enough for the usual delay; its options open in case it is another.
                         if (remindAt == null) {
@@ -455,7 +435,7 @@ internal fun IdeaEditor(
                         }) {
                             FilterChip("Ninguno", selectedProjectId == null, !busy) { chooseProject(null); panel = null }
                             for (project in projects) {
-                                FilterChip(project.name, project.id == selectedProjectId, !busy, dot = inks[project.id]?.text) {
+                                FilterChip(project.name, project.id == selectedProjectId, !busy, project.icon?.glyph, inks[project.id]?.text) {
                                     chooseProject(project.id)
                                     panel = null
                                 }
@@ -481,7 +461,7 @@ internal fun IdeaEditor(
                             }
                         }
                         Panel.Reminder -> ReminderPanel(
-                            reminderPreset, defaultReminder, busy,
+                            remindAt, reminderPreset, defaultReminder, busy,
                             onChange = { chosen ->
                                 remind(chosen)
                                 if (chosen == null) panel = null
