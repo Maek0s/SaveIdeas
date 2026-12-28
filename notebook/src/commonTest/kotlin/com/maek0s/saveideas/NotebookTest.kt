@@ -173,6 +173,9 @@ class NotebookTest {
     fun aProjectCanTakeItsNameFromTheTitle() {
         assertEquals("App de recetas", suggestedProjectName(" App de recetas "))
         assertEquals("", suggestedProjectName(""))
+        assertEquals("Mejoras", suggestedProjectName("Mejoras 2#"))
+        assertEquals("Mejoras", suggestedProjectName("Mejoras #2"))
+        assertEquals("#3", suggestedProjectName("#3"))
         assertEquals("Una app para guardar las recetas de la familia", suggestedProjectName("Una app para guardar las recetas de la familia numerosa"))
         assertEquals(PROJECT_NAME_LIMIT, suggestedProjectName("a".repeat(140)).length)
     }

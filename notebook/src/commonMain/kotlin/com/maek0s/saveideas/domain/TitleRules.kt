@@ -24,6 +24,9 @@ private fun seriesTitle(title: String): SeriesTitle {
     return SeriesTitle(base, number.ifEmpty { old }.toInt(), oldForm = old.isNotEmpty())
 }
 
+/** "Mejoras" for "Mejoras 2#". */
+internal fun titleWithoutNumber(title: String): String = seriesTitle(title).base
+
 private fun numbered(base: String, number: Int): String {
     val suffix = " $number#"
     return base.take(TITLE_LIMIT - suffix.length).trimEnd() + suffix
