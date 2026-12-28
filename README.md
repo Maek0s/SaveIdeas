@@ -59,7 +59,7 @@ Cada idea enviada muestra en la lista en qué punto está:
 | **Necesita tu atención** | Claude te pide algo, la propuesta lleva 2 horas sin avanzar o han pasado 3 horas sin cambios |
 | **Por probar** | Los cambios están aplicados y quedan pruebas que solo puedes hacer tú |
 
-Pulsa el botón de la idea para ver el detalle y marcar lo que pruebes. Al marcar lo último, la idea pasa a **Completadas**. El filtro **Enviadas** las reúne, con las que te esperan primero.
+Pulsa el botón de la idea para abrir su pantalla, con el detalle y lo que te falta probar. Al marcar lo último, la idea pasa a **Completadas**. El filtro **Enviadas** las reúne, con las que te esperan primero.
 
 Android te avisa cuando una idea empieza a necesitarte. Además, a las 9:00 envía un resumen de lo pendiente, solo si hay algo. Cada aviso tiene su canal, así que puedes silenciarlos por separado en los ajustes de Android. En Windows ves los mismos estados si usas la [sincronización](#sincronizar-el-móvil-y-el-pc), sin avisos.
 
