@@ -16,8 +16,8 @@ SaveIdeas es un cuaderno para personas que crean. Apunta una idea cuando aparece
 
 | Plataforma | Descarga |
 | --- | --- |
-| Android | [APK de pruebas v1.2.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.2.0/SaveIdeas-v1.2.0-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
-| Windows | [Instalador MSI v1.2.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.2.0/SaveIdeas-v1.2.0-Windows-x64.msi) para Windows x64, con Java incluido |
+| Android | [APK de pruebas v1.3.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.3.0/SaveIdeas-v1.3.0-Android-debug.apk) para instalación directa en Android 7.0 o posterior |
+| Windows | [Instalador MSI v1.3.0](https://github.com/Maek0s/SaveIdeas/releases/download/v1.3.0/SaveIdeas-v1.3.0-Windows-x64.msi) para Windows x64, con Java incluido |
 
 [Ver las notas de versión y todas las descargas](https://github.com/Maek0s/SaveIdeas/releases).
 
@@ -34,7 +34,7 @@ macOS sigue previsto para una fase posterior.
 - **Dicta.** En Android, pulsa el micrófono de la lista, del editor o del widget y cuenta tu idea; puedes hacer pausas. Al pulsar **Listo**, lo que has dicho pasa a los detalles y solo te queda escribir el título. Si nombras uno de tus proyectos, queda elegido. Revísala y guárdala tú: nada se guarda ni se envía solo.
 - **Estructura.** Escribe los detalles como una nota o divídelos en **Secciones** con los dos iconos que hay bajo el texto. Tú pones el título de cada sección; si repites algunos, guárdalos en **Ajustes → Secciones sugeridas** y los tendrás a un toque. Con los iconos de lista y de casilla creas listas, que continúan al pulsar Intro.
 - **Déjala a medias.** Pulsa **Preparada**, arriba en el editor, para cambiar la idea a **Por terminar** y recupérala con el filtro del mismo nombre cuando quieras acabarla o refinarla.
-- **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, que te propone como nombre el título de la idea, y filtra por él en el cuaderno para ver solo sus ideas. Cada proyecto tiene su color, que asoma como una pestaña sobre sus ideas. Al crearlo o editarlo puedes elegir ese color y uno de los 12 iconos. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
+- **Agrupa en proyectos.** Cada idea puede pertenecer a un proyecto. Elige uno o crea uno nuevo desde el editor o el widget, que te propone como nombre el título de la idea sin su número de serie, y filtra por él en el cuaderno para ver solo sus ideas. Cada proyecto tiene su color, que asoma como una pestaña sobre sus ideas. Al crearlo o editarlo puedes elegir ese color y uno de los 12 iconos. Al eliminar un proyecto, sus ideas se conservan sin proyecto.
 - **Recuérdala más tarde.** En el editor o el widget, pulsa la campana para recibir un aviso con el plazo por defecto (1 día al empezar). Al pulsarlo se despliegan los demás plazos, de 30 minutos a 1 mes, y puedes usar siempre el que elijas. En Android el aviso llega aunque la app esté cerrada; en Windows, mientras SaveIdeas está abierto. Si Android tiene desactivadas las notificaciones de SaveIdeas, la lista te lo dice, y los recordatorios que venzan te esperan hasta que las actives. También te lo dice si puede retrasar los recordatorios porque falta el permiso de alarmas. Con la [sincronización](#sincronizar-el-móvil-y-el-pc), que Windows avise primero no quita el aviso de Android.
 - **Organiza.** Abre los filtros y pulsa el lápiz de **Categoría** o de **Proyecto** para crear, renombrar y eliminar. Al eliminar una categoría, SaveIdeas retira esa asignación de las ideas asociadas.
 - **Títulos en serie.** Si repites un título, las ideas se numeran solas: la primera pasa a ser «Mejoras 1#», la nueva «Mejoras 2#», y así con las siguientes. Al borrar una, las demás conservan su número.
