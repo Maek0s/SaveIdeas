@@ -4,7 +4,7 @@ El detalle de cada versión publicada está en [GitHub Releases](https://github.
 
 ## Sin publicar
 
-- Los títulos repetidos se numeran solos: «Mejoras» pasa a «Mejoras #1» y la nueva idea es «Mejoras #2».
+- Los títulos repetidos se numeran solos: «Mejoras» pasa a «Mejoras 1#» y la nueva idea es «Mejoras 2#».
 - Los proyectos pueden tener un icono y un color elegidos por ti. **Actualiza a la vez el móvil y el PC**: una versión anterior deja de sincronizar en cuanto un proyecto los tiene.
 - El editor muestra el recordatorio solo con su icono, así que el proyecto, las categorías y él caben siempre en una fila.
 - Doblez, la mascota de SaveIdeas, acompaña con animaciones el envío y el desarrollo de cada idea, y el cuaderno vacío.
