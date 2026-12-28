@@ -23,6 +23,12 @@ class UnseenNotificationsTest {
     }
 
     @Test
+    fun saysThatRemindersMayBeLateOnlyWhenThereAreSome() {
+        assertEquals("Android puede retrasar los recordatorios.", lateReminders(listOf(plain, reminded)))
+        assertNull(lateReminders(listOf(plain, sent)))
+    }
+
+    @Test
     fun saysNothingWhenNothingWouldArrive() {
         assertNull(unseenNotifications(emptyList(), following = true))
         assertNull(unseenNotifications(listOf(plain), following = true))

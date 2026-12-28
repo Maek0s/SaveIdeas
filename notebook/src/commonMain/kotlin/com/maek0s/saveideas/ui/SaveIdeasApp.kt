@@ -41,7 +41,8 @@ private const val NEW_IDEA = ""
  * so the caller can forget it; with [openDevelopment] it shows its development instead. [openConversation] is null
  * where conversations cannot be opened. [sync] is null in the builds that do not synchronize; with [pullToSync] the list can
  * also be pulled down to synchronize, which is only for touch screens. [onDark] receives whether the app is dark.
- * [turnOnNotifications] is null unless the system is not letting the app show them.
+ * [turnOnNotifications] is null unless the system is not letting the app show them, and [allowExactReminders] unless
+ * it may delay the reminders.
  */
 @Composable
 fun SaveIdeasApp(
@@ -58,6 +59,7 @@ fun SaveIdeasApp(
     pullToSync: Boolean = false,
     onDark: (Boolean) -> Unit = {},
     turnOnNotifications: (() -> Unit)? = null,
+    allowExactReminders: (() -> Unit)? = null,
     dictation: Dictation? = null,
     openDictatedIdea: ((categoryId: String?, projectId: String?) -> Unit)? = null,
 ) {
@@ -112,6 +114,8 @@ fun SaveIdeasApp(
     val following = development?.proposals?.keySaved?.collectAsState()?.value == true
     val unseen = remember(ideas, following) { unseenNotifications(ideas, following) }
     var unseenDismissed by rememberSaveable { mutableStateOf(false) }
+    val late = remember(ideas) { lateReminders(ideas) }
+    var lateDismissed by rememberSaveable { mutableStateOf(false) }
     val completedIdeas = remember(ideas, query, activeCategoryId, activeProject) {
         // Completed ideas cannot be marked as favorites, so that filter is not for them.
         filterIdeas(ideas, query, false, activeCategoryId, activeProject, completed = true)
@@ -360,6 +364,17 @@ fun SaveIdeasApp(
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             NotebookButton("Activar", turnOnNotifications, style = ActionStyle.Secondary)
                                             NotebookButton("Ahora no", { unseenDismissed = true }, style = ActionStyle.Quiet)
+                                        }
+                                    }
+                                }
+                            }
+                            // Without notifications there is nothing to delay.
+                            if (turnOnNotifications == null && allowExactReminders != null && late != null && !lateDismissed) {
+                                item(key = "late") {
+                                    ListIssue(late) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            NotebookButton("Permitir alarmas", allowExactReminders, style = ActionStyle.Secondary)
+                                            NotebookButton("Ahora no", { lateDismissed = true }, style = ActionStyle.Quiet)
                                         }
                                     }
                                 }

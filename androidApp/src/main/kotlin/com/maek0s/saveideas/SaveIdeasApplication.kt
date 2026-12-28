@@ -23,6 +23,8 @@ import com.maek0s.saveideas.github.GitHubProposals
 import com.maek0s.saveideas.infrastructure.JsonIdeaRepository
 import com.maek0s.saveideas.infrastructure.JsonRemovalLog
 import com.maek0s.saveideas.reminder.ReminderAlarms
+import com.maek0s.saveideas.reminder.showReminder
+import com.maek0s.saveideas.reminder.showsNotifications
 import com.maek0s.saveideas.supabase.startSync
 import com.maek0s.saveideas.supabase.syncConfiguration
 import com.maek0s.saveideas.sync.AndroidBrowser
@@ -51,7 +53,11 @@ import okio.Path.Companion.toOkioPath
 class SaveIdeasApplication : Application() {
     val notebook by lazy {
         val directory = filesDir.toOkioPath()
-        IdeaNotebook(JsonIdeaRepository(directory), removals = syncConfiguration?.let { JsonRemovalLog(directory) })
+        IdeaNotebook(
+            JsonIdeaRepository(directory),
+            removals = syncConfiguration?.let { JsonRemovalLog(directory) },
+            onDeliveredElsewhere = { ideas -> if (showsNotifications()) ideas.forEach { showReminder(this, it) } },
+        )
     }
     private val reminderAlarms by lazy { ReminderAlarms(this) }
     private val developmentNotices by lazy { DevelopmentNotices(this) }

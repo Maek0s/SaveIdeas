@@ -53,6 +53,10 @@ fun unseenNotifications(ideas: List<Idea>, following: Boolean): String? {
     return "Las notificaciones están desactivadas y no te llegarán ${missed.joinToString(" ni ")}."
 }
 
+/** What to tell the user while the system may delay the reminders of the app, or null without any. */
+fun lateReminders(ideas: List<Idea>): String? =
+    "Android puede retrasar los recordatorios.".takeIf { ideas.any { it.remindAt != null } }
+
 /** Changes a reminder that is already set. [chosen] is null when it was set before opening the editor. */
 @Composable
 internal fun ReminderPanel(
