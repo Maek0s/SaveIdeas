@@ -63,14 +63,24 @@ internal fun mascotMood(idea: Idea, delivery: Delivery?): MascotMood = when {
  */
 @Composable
 internal fun Mascot(mood: MascotMood, modifier: Modifier = Modifier) {
-    val colors = notebookColors
     val loop = rememberInfiniteTransition()
     val phase by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing)))
+    MascotFrame(mood, modifier) { phase }
+}
+
+/** Doblez without moving, for screens that are otherwise at rest: they are not drawn again and again. */
+@Composable
+internal fun StillMascot(modifier: Modifier = Modifier) = MascotFrame(MascotMood.Resting, modifier) { 0f }
+
+/** [phase] is only read while drawing, so the animation does not recompose anything. */
+@Composable
+private fun MascotFrame(mood: MascotMood, modifier: Modifier, phase: () -> Float) {
+    val colors = notebookColors
     Canvas(modifier) {
-        // Drawn on a square of 100 units, centered. The phase is only read here, so nothing recomposes.
+        // Drawn on a square of 100 units, centered.
         val unit = size.minDimension / 100f
         translate((size.width - 100 * unit) / 2, (size.height - 100 * unit) / 2) {
-            scale(unit, unit, Offset.Zero) { doblez(mood, phase, colors) }
+            scale(unit, unit, Offset.Zero) { doblez(mood, phase(), colors) }
         }
     }
 }

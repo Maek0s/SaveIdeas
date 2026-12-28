@@ -66,7 +66,7 @@ internal fun EmptyNotebook(title: String, hint: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Mascot(MascotMood.Resting, Modifier.padding(bottom = 10.dp).size(96.dp))
+        StillMascot(Modifier.padding(bottom = 10.dp).size(96.dp))
         NotebookText(title, role = TextRole.Card, align = TextAlign.Center)
         NotebookText(hint, role = TextRole.Small, color = colors.secondary, align = TextAlign.Center)
     }

@@ -6,13 +6,15 @@ nuevas.
 
 | Estado de la idea | Qué hace |
 | --- | --- |
-| Sin enviar, o cuaderno vacío | Espera y parpadea |
+| Sin enviar | Espera y parpadea |
 | Enviando | Lanza un avión de papel |
 | En desarrollo | Teclea |
 | Comprobando | La revisa con una lupa |
 | Por probar | Saluda junto a una casilla |
 | Necesita tu atención o el envío falló | Se preocupa |
 | Completada | Salta con confeti |
+
+En el cuaderno vacío está quieto, para no redibujar sin parar la pantalla principal.
 
 No se usa ningún logo ni personaje de Claude o Codex. Si el sistema desactiva las animaciones, Doblez se queda
 quieto.
