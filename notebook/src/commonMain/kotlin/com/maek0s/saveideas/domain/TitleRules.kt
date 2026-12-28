@@ -13,24 +13,25 @@ private val COMMON_WORDS = setOf(
 /** What makes two titles the same one: case, accents and extra spaces do not count. */
 internal fun titleKey(title: String): String = title.trim().replace(SPACES, " ").searchKey()
 
-/** "Mejoras #2" is the second of the series "Mejoras". */
-private val NUMBERED = Regex("""(.*\S)\s+#(\d{1,6})""")
+/** "Mejoras 2#" is the second of the series "Mejoras". "Mejoras #2", as it was written before, still counts. */
+private val NUMBERED = Regex("""(.*\S)\s+(?:(\d{1,6})#|#(\d{1,6}))""")
 
-private class SeriesTitle(val base: String, val number: Int?)
+private class SeriesTitle(val base: String, val number: Int?, val oldForm: Boolean = false)
 
 private fun seriesTitle(title: String): SeriesTitle {
     val numbered = NUMBERED.matchEntire(title.trim()) ?: return SeriesTitle(title.trim(), null)
-    return SeriesTitle(numbered.groupValues[1], numbered.groupValues[2].toInt())
+    val (base, number, old) = numbered.destructured
+    return SeriesTitle(base, number.ifEmpty { old }.toInt(), oldForm = old.isNotEmpty())
 }
 
 private fun numbered(base: String, number: Int): String {
-    val suffix = " #$number"
+    val suffix = " $number#"
     return base.take(TITLE_LIMIT - suffix.length).trimEnd() + suffix
 }
 
 /**
  * The ideas after storing the one with [id], numbered if its title was taken: the others of the series that had no
- * number get one, by age, and it goes last. A number is never changed. Unless it was [retitled], the idea only gets
+ * number get one, by age, and it goes last. A number is never changed, though one in the old form is rewritten. Unless it was [retitled], the idea only gets
  * a number if another one has its same title.
  */
 internal fun withNumberedTitles(ideas: List<Idea>, id: String, retitled: Boolean): List<Idea> {
@@ -38,7 +39,9 @@ internal fun withNumberedTitles(ideas: List<Idea>, id: String, retitled: Boolean
     val written = seriesTitle(saved.title)
     val series = ideas.filter { it.id != id && titleKey(seriesTitle(it.title).base) == titleKey(written.base) }
         .sortedBy(Idea::createdAt)
-    val taken = series.any { titleKey(it.title) == titleKey(saved.title) }
+    val taken = series.any {
+        titleKey(it.title) == titleKey(saved.title) || written.number != null && seriesTitle(it.title).number == written.number
+    }
     val continued = retitled && written.number == null && series.any { seriesTitle(it.title).number != null }
     if (!taken && !continued) return ideas
 
@@ -49,6 +52,10 @@ internal fun withNumberedTitles(ideas: List<Idea>, id: String, retitled: Boolean
     val titles = plain.sortedBy(Idea::createdAt).associateTo(mutableMapOf()) { idea ->
         val number = generateSequence(1) { it + 1 }.first(used::add)
         idea.id to numbered(base, number)
+    }
+    for (idea in series) {
+        val old = seriesTitle(idea.title)
+        if (old.oldForm) titles[idea.id] = numbered(base, checkNotNull(old.number))
     }
     if (last) titles[id] = numbered(base, used.max() + 1)
     return ideas.map { idea -> titles[idea.id]?.let { idea.copy(title = it) } ?: idea }

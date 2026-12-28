@@ -87,11 +87,11 @@ class NotebookFlowsTest {
         press(button("Nueva idea"))
         waitFor(titleField)
         screen.onNode(titleField).performTextInput("luz")
-        waitFor(hasText("Ya existe: se guardará como «Luz #2»."))
+        waitFor(hasText("Ya existe: se guardará como «Luz 2#»."))
         press(button("Guardar"))
 
         screen.waitUntil(WAIT) { ideas().size == 2 }
-        assertEquals(setOf("Luz #1", "Luz #2"), ideas().map { it.title }.toSet())
+        assertEquals(setOf("Luz 1#", "Luz 2#"), ideas().map { it.title }.toSet())
     }
 
     @Test
