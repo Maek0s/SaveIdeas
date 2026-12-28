@@ -185,22 +185,22 @@ internal fun DevelopmentScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                if (idea.needsUser) NotebookButton("Completar", onComplete, style = ActionStyle.Secondary, icon = Glyph.Check)
-                if (sendable) {
-                    if (connected) {
-                        NotebookButton(
-                            if (again) "Enviar de nuevo" else "Enviar",
-                            { development?.send(idea.id, confirmed = again); onClose() },
-                            style = if (submission == null) ActionStyle.Primary else ActionStyle.Secondary, icon = Glyph.Send,
-                        )
-                    } else {
-                        NotebookButton("Conexión", onConnection, style = ActionStyle.Secondary, icon = Glyph.Link)
+                    if (idea.needsUser) NotebookButton("Completar", onComplete, style = ActionStyle.Secondary, icon = Glyph.Check)
+                    if (sendable) {
+                        if (connected) {
+                            NotebookButton(
+                                if (again) "Enviar de nuevo" else "Enviar",
+                                { development?.send(idea.id, confirmed = again); onClose() },
+                                style = if (submission == null) ActionStyle.Primary else ActionStyle.Secondary, icon = Glyph.Send,
+                            )
+                        } else {
+                            NotebookButton("Conexión", onConnection, style = ActionStyle.Secondary, icon = Glyph.Link)
+                        }
                     }
-                }
-                if (submission != null && openConversation != null) {
-                    val label = if (idea.answer == null) "Ver en Claude" else "Responder en Claude"
-                    NotebookButton(label, { openConversation(submission.conversationUrl) })
-                }
+                    if (submission != null && openConversation != null) {
+                        val label = if (idea.answer == null) "Ver en Claude" else "Responder en Claude"
+                        NotebookButton(label, { openConversation(submission.conversationUrl) })
+                    }
                 }
             }
         }
