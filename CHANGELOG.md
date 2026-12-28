@@ -4,7 +4,9 @@ El detalle de cada versión publicada está en [GitHub Releases](https://github.
 
 ## Sin publicar
 
-- No se pueden guardar dos ideas con el mismo título.
+- Los títulos repetidos se numeran solos: «Mejoras» pasa a «Mejoras #1» y la nueva idea es «Mejoras #2».
+- Los proyectos pueden tener un icono y un color elegidos por ti. **Actualiza a la vez el móvil y el PC**: una versión anterior deja de sincronizar en cuanto un proyecto los tiene.
+- El editor muestra el recordatorio solo con su icono, así que el proyecto, las categorías y él caben siempre en una fila.
 - El título elige el proyecto y las categorías que comparten una palabra con él.
 - Cada idea tiene un registro de lo que le ha pasado.
 - Las respuestas de Claude se ven en la idea y Android avisa de ellas. **Actualiza a la vez el móvil y el PC**: una versión anterior no puede abrir ideas con respuesta.

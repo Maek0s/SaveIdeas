@@ -18,6 +18,7 @@ import java.awt.event.KeyEvent as AwtKeyEvent
 import javax.swing.JPanel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 
@@ -56,11 +57,20 @@ class ReadyToTypeTest {
         screen.press(75f, 183f)
         screen.press(175f, 307f)
         screen.type('!')
-        screen.press(100f, 180f)
+        screen.press(100f, 466f)
 
         val contents = notebook.contents.value!!
         assertEquals("Recetas!", contents.projects.single().name)
         assertEquals(contents.projects.single().id, contents.ideas.single().projectId)
+    }
+
+    @Test
+    fun theBellSetsTheUsualReminder() {
+        val id = runBlocking { notebook.save(IdeaDraft("Recetas", "Detalle"), null).idea.id }
+        val screen = Screen { SaveIdeasApp(notebook, openIdeaId = id) }
+        screen.frames()
+        screen.press(286f, 183f)
+        assertNotNull(notebook.contents.value!!.ideas.single().remindAt)
     }
 
     @Test
@@ -76,7 +86,7 @@ class ReadyToTypeTest {
         dictation.state.value = DictationState(text = "un filtro. por fecha")
         screen.frames()
         screen.type('L')
-        screen.press(317f, 551f)
+        screen.press(317f, 526f)
 
         val idea = notebook.contents.value!!.ideas.single()
         assertEquals("L", idea.title)

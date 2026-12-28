@@ -6,6 +6,7 @@ import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.IdeaProgress
 import com.maek0s.saveideas.domain.ManualCheck
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.domain.completed
 import com.maek0s.saveideas.domain.completedIfTested
 import com.maek0s.saveideas.domain.searchKey
@@ -65,8 +66,8 @@ internal fun merge(
             // What was left to try may have been done between the two devices.
             idea.completion?.let(idea::completed) ?: idea.completedIfTested(now)
         },
-        categories = categories.current.map { (id, name) -> IdeaCategory(id, name) },
-        projects = projects.current.map { (id, name) -> IdeaProject(id, name) },
+        categories = categories.current.map { (id, item) -> IdeaCategory(id, item.name) },
+        projects = projects.current.map { (id, item) -> IdeaProject(id, item.name, item.style.icon, item.style.color) },
     )
 }
 
@@ -172,8 +173,8 @@ private fun mergeIdeaData(base: Idea?, local: Idea, remote: Idea, now: Long): Id
 }
 
 /** The merged projects or categories, by id, and where the ideas that used a missing one must point. */
-private class MergedNames(val current: Map<String, String>, private val knownNames: (String) -> List<String>) {
-    private val idsByName = current.entries.associate { (id, name) -> name.searchKey() to id }
+private class MergedNames(val current: Map<String, NamedItem>, private val knownNames: (String) -> List<String>) {
+    private val idsByName = current.entries.associate { (id, item) -> item.name.searchKey() to id }
 
     /**
      * The id itself, the one that took its place because they had the same name, or null if it was deleted. The
@@ -183,34 +184,43 @@ private class MergedNames(val current: Map<String, String>, private val knownNam
         if (id in current) id else knownNames(id).firstNotNullOfOrNull { idsByName[it.searchKey()] }
 }
 
+/** Without a common version, whatever the other side has stays. */
+private fun mergeNamed(base: NamedItem?, local: NamedItem, remote: NamedItem): NamedItem = if (base == null) remote else NamedItem(
+    mergeValue(base.name, local.name, remote.name),
+    ProjectStyle(
+        mergeValue(base.style.icon, local.style.icon, remote.style.icon),
+        mergeValue(base.style.color, local.style.color, remote.style.color),
+    ),
+)
+
 private fun mergeNames(
     kind: SyncKind,
     localData: Map<SyncKey, JsonObject>,
     base: Map<SyncKey, SyncItem>,
     received: Map<SyncKey, SyncItem>,
 ): MergedNames {
-    fun names(data: Map<SyncKey, JsonObject?>): Map<String, String> = buildMap {
-        data.forEach { (key, value) -> if (key.kind == kind && value != null) put(key.id, decodeName(key, value)) }
+    fun items(data: Map<SyncKey, JsonObject?>): Map<String, NamedItem> = buildMap {
+        data.forEach { (key, value) -> if (key.kind == kind && value != null) put(key.id, decodeNamed(key, value)) }
     }
-    val here = names(localData)
-    val before = names(base.mapValues { it.value.data })
-    val there = names(received.mapValues { it.value.data })
+    val here = items(localData)
+    val before = items(base.mapValues { it.value.data })
+    val there = items(received.mapValues { it.value.data })
 
     val merged = buildMap {
         (here.keys + there.keys).forEach { id ->
             val local = here[id]
             val remote = there[id]
-            val name = when {
+            val item = when {
                 SyncKey(kind, id) !in received -> local
                 // Missing on one side: deleted there if it was known, which wins over a rename; otherwise new.
                 local == null || remote == null -> (local ?: remote).takeIf { id !in before }
-                else -> mergeValue(before[id], local, remote)
+                else -> mergeNamed(before[id], local, remote)
             }
-            if (name != null) put(id, name)
+            if (item != null) put(id, item)
         }
     }
     // The smallest id stays, so both devices choose the same one without talking to each other.
-    val kept = merged.entries.groupBy { it.value.searchKey() }.values.mapTo(mutableSetOf()) { same -> same.minOf { it.key } }
+    val kept = merged.entries.groupBy { it.value.name.searchKey() }.values.mapTo(mutableSetOf()) { same -> same.minOf { it.key } }
     // The name both devices knew goes before a local rename, which the other one could not take into account.
-    return MergedNames(merged.filterKeys { it in kept }) { id -> listOfNotNull(merged[id], there[id], before[id], here[id]) }
+    return MergedNames(merged.filterKeys { it in kept }) { id -> listOfNotNull(merged[id], there[id], before[id], here[id]).map { it.name } }
 }

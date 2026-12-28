@@ -26,6 +26,7 @@ import com.maek0s.saveideas.application.Delivery
 import com.maek0s.saveideas.domain.DevelopmentStage
 import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCompletion
+import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.ProjectFilter
 import com.maek0s.saveideas.domain.previewText
 import kotlin.time.Instant
@@ -131,7 +132,7 @@ internal fun IdeaCard(
     onOpen: () -> Unit,
     onFavorite: () -> Unit,
     modifier: Modifier = Modifier,
-    project: String? = null,
+    project: IdeaProject? = null,
     projectInk: Ink? = null,
     delivery: Delivery? = null,
     /** Null when there is nothing to send nor to see. */
@@ -144,12 +145,15 @@ internal fun IdeaCard(
 
     Column(modifier.fillMaxWidth().then(action(interactions, enabled, "Editar idea", onOpen))) {
         if (project != null && projectInk != null) {
-            NotebookText(
-                project,
+            Row(
                 Modifier.padding(start = 16.dp, end = 64.dp).clip(TabShape).background(projectInk.surface)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                role = TextRole.Caption, color = projectInk.text, maxLines = 1,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                project.icon?.let { Mark(it.glyph, projectInk.text, Modifier.size(14.dp)) }
+                NotebookText(project.name, role = TextRole.Caption, color = projectInk.text, maxLines = 1)
+            }
         }
         Row(
             Modifier.fillMaxWidth().clip(CardShape).background(colors.panel).then(answer(interactions, CardShape))

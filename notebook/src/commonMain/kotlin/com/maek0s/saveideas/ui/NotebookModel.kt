@@ -6,6 +6,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.domain.InvalidName
 import com.maek0s.saveideas.domain.ReminderPreset
 import kotlinx.coroutines.CancellationException
@@ -75,11 +76,11 @@ internal class NotebookModel(private val notebook: IdeaNotebook) {
     suspend fun deleteCategory(id: String): Boolean =
         run("No se pudo eliminar la categoría. Vuelve a intentarlo.") { notebook.deleteCategory(id) } != null
 
-    suspend fun createProject(name: String): IdeaProject? =
-        run("No se pudo crear el proyecto. Vuelve a intentarlo.") { notebook.createProject(name) }
+    suspend fun createProject(name: String, style: ProjectStyle): IdeaProject? =
+        run("No se pudo crear el proyecto. Vuelve a intentarlo.") { notebook.createProject(name, style) }
 
-    suspend fun renameProject(id: String, name: String): Boolean =
-        run("No se pudo renombrar el proyecto. Vuelve a intentarlo.") { notebook.renameProject(id, name) } != null
+    suspend fun editProject(id: String, name: String, style: ProjectStyle): Boolean =
+        run("No se pudo guardar el proyecto. Vuelve a intentarlo.") { notebook.editProject(id, name, style) } != null
 
     suspend fun deleteProject(id: String): Boolean =
         run("No se pudo eliminar el proyecto. Vuelve a intentarlo.") { notebook.deleteProject(id) } != null

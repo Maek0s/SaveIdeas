@@ -24,12 +24,16 @@ import com.maek0s.saveideas.domain.CATEGORY_NAME_LIMIT
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.PROJECT_NAME_LIMIT
+import com.maek0s.saveideas.domain.ProjectColor
+import com.maek0s.saveideas.domain.ProjectIcon
+import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.domain.SECTION_TITLE_LIMIT
 import kotlinx.coroutines.launch
 
 private enum class NameAction { Create, Rename, Delete }
 
-internal data class NamedEntry(val id: String, val name: String)
+/** With an [ink], its icon goes before its name. */
+internal data class NamedEntry(val id: String, val name: String, val style: ProjectStyle = ProjectStyle(), val ink: Ink? = null)
 
 /** Texts and operations that make a [NameManager] manage categories, projects or section titles. */
 private class NameManagerSpec(
@@ -45,9 +49,11 @@ private class NameManagerSpec(
     val deleteNotice: String,
     val noun: String,
     val limit: Int,
-    val create: suspend (String) -> Boolean,
-    val rename: suspend (String, String) -> Boolean,
+    val create: suspend (String, ProjectStyle) -> Boolean,
+    val edit: suspend (String, String, ProjectStyle) -> Boolean,
     val delete: suspend (String) -> Boolean,
+    /** Whether the icon and the color can be chosen. */
+    val styled: Boolean = false,
 )
 
 @Composable
@@ -73,8 +79,8 @@ internal fun CategoryManager(
             deleteNotice = "Se quitará esta categoría de las ideas asociadas.",
             noun = "categoría",
             limit = CATEGORY_NAME_LIMIT,
-            create = { model.createCategory(it) != null },
-            rename = model::renameCategory,
+            create = { name, _ -> model.createCategory(name) != null },
+            edit = { id, name, _ -> model.renameCategory(id, name) },
             delete = model::deleteCategory,
         )
     }
@@ -108,13 +114,15 @@ internal fun ProjectManager(
             deleteNotice = "Sus ideas no se borran: quedarán sin proyecto.",
             noun = "proyecto",
             limit = PROJECT_NAME_LIMIT,
-            create = { name -> model.createProject(name)?.also { created(it) } != null },
-            rename = model::renameProject,
+            create = { name, style -> model.createProject(name, style)?.also { created(it) } != null },
+            edit = model::editProject,
             delete = model::deleteProject,
+            styled = true,
         )
     }
+    val inks = projectInks(projects, notebookColors)
     NameManager(
-        spec, projects.map { NamedEntry(it.id, it.name) }, state, model, onClose, handleBack, overlay,
+        spec, projects.map { NamedEntry(it.id, it.name, it.style, inks[it.id]) }, state, model, onClose, handleBack, overlay,
         initialAction = if (startCreating) NameAction.Create else null,
         closeAfterCreate = startCreating,
         initialName = suggestedName,
@@ -144,8 +152,8 @@ internal fun SectionTitleManager(
             deleteNotice = "Las ideas que ya usan esta sección no cambian.",
             noun = "sección",
             limit = SECTION_TITLE_LIMIT,
-            create = model::addSectionTitle,
-            rename = model::renameSectionTitle,
+            create = { title, _ -> model.addSectionTitle(title) },
+            edit = { title, name, _ -> model.renameSectionTitle(title, name) },
             delete = model::removeSectionTitle,
         )
     }
@@ -171,6 +179,8 @@ private fun NameManager(
     var action by rememberSaveable { mutableStateOf(initialAction) }
     var targetId by rememberSaveable { mutableStateOf<String?>(null) }
     var draftName by rememberSaveable { mutableStateOf(initialName) }
+    var draftIcon by rememberSaveable { mutableStateOf<ProjectIcon?>(null) }
+    var draftColor by rememberSaveable { mutableStateOf<ProjectColor?>(null) }
     val target = entries.find { it.id == targetId }
     val title = when (action) {
         NameAction.Create -> spec.createTitle
@@ -184,6 +194,8 @@ private fun NameManager(
         action = null
         targetId = null
         draftName = ""
+        draftIcon = null
+        draftColor = null
     }
 
     // Opened straight into "create" (e.g. from the editor): leaving the form closes the manager.
@@ -216,11 +228,16 @@ private fun NameManager(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
+                                    entry.ink?.let {
+                                        Mark(entry.style.icon?.glyph ?: Glyph.Folder, it.text, Modifier.padding(end = 6.dp).size(20.dp))
+                                    }
                                     NotebookText(entry.name, Modifier.weight(1f))
                                     IconAction(Glyph.Edit, "Editar ${spec.noun}: ${entry.name}", {
                                         model.clearError()
                                         targetId = entry.id
                                         draftName = entry.name
+                                        draftIcon = entry.style.icon
+                                        draftColor = entry.style.color
                                         action = NameAction.Rename
                                     }, enabled = !state.busy)
                                     IconAction(Glyph.Trash, "Eliminar ${spec.noun}: ${entry.name}", {
@@ -251,14 +268,21 @@ private fun NameManager(
                         readOnly = state.busy,
                     )
                     LaunchedEffect(Unit) { focus.requestFocus() }
+                    if (spec.styled) {
+                        ProjectStylePicker(ProjectStyle(draftIcon, draftColor), !state.busy) {
+                            draftIcon = it.icon
+                            draftColor = it.color
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NotebookButton(spec.saveLabel, {
                             scope.launch {
                                 val creating = action == NameAction.Create
+                                val style = ProjectStyle(draftIcon, draftColor)
                                 val saved = if (creating) {
-                                    spec.create(draftName)
+                                    spec.create(draftName, style)
                                 } else {
-                                    target?.let { spec.rename(it.id, draftName) } == true
+                                    target?.let { spec.edit(it.id, draftName, style) } == true
                                 }
                                 when {
                                     !saved -> Unit

@@ -2,6 +2,8 @@ package com.maek0s.saveideas.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.ProjectColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -32,6 +34,21 @@ class NotebookThemeTest {
     fun projectsDoNotShareAColorWhileThereAreFree() {
         val ids = List(8) { "project-$it" }
         assertEquals(8, inkIndexes(ids, 8).values.toSet().size)
+    }
+
+    @Test
+    fun theChosenColorIsKeptAndTheRestAvoidIt() {
+        val projects = List(7) { IdeaProject("project-$it", "$it") }
+        for (color in ProjectColor.entries) {
+            val inks = projectInks(projects.map { if (it.id == "project-3") it.copy(color = color) else it }, Day)
+            assertEquals(Day.ink(color), inks["project-3"])
+            assertEquals(7, inks.values.toSet().size)
+        }
+    }
+
+    @Test
+    fun everyProjectColorHasItsOwnInk() {
+        for (colors in listOf(Day, Night)) assertEquals(colors.inks, ProjectColor.entries.map(colors::ink))
     }
 
     @Test

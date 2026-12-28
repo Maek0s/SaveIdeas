@@ -1,12 +1,23 @@
 package com.maek0s.saveideas.domain
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class IdeaCategory(val id: String, val name: String)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class IdeaProject(val id: String, val name: String)
+data class IdeaProject(
+    val id: String,
+    val name: String,
+    // Stored only when chosen, for earlier versions.
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val icon: ProjectIcon? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val color: ProjectColor? = null,
+) {
+    val style: ProjectStyle get() = ProjectStyle(icon, color)
+}
 
 data class NotebookContents(
     val ideas: List<Idea> = emptyList(),

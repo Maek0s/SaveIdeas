@@ -5,7 +5,6 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -20,6 +19,9 @@ import androidx.test.rule.GrantPermissionRule
 import com.maek0s.saveideas.application.Proposal
 import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.ManualCheck
+import com.maek0s.saveideas.domain.ProjectColor
+import com.maek0s.saveideas.domain.ProjectIcon
+import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.reminder.remindsOnTime
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
@@ -79,16 +81,31 @@ class NotebookFlowsTest {
     }
 
     @Test
-    fun aRepeatedTitleCanBeChangedAndSaved() {
+    fun aRepeatedTitleIsNumbered() {
         runBlocking { notebook.save(IdeaDraft("Luz", ""), null) }
 
-        writeNewIdea("luz")
+        press(button("Nueva idea"))
+        waitFor(titleField)
+        screen.onNode(titleField).performTextInput("luz")
+        waitFor(hasText("Ya existe: se guardará como «Luz #2»."))
+        press(button("Guardar"))
 
-        waitFor(hasText("Ya tienes una idea con ese título"))
-        assertEquals(1, ideas().size)
-        press(button("Guardar") and hasAnyAncestor(isDialog()))
         screen.waitUntil(WAIT) { ideas().size == 2 }
-        assertEquals(setOf("Luz", "luz (2)"), ideas().map { it.title }.toSet())
+        assertEquals(setOf("Luz #1", "Luz #2"), ideas().map { it.title }.toSet())
+    }
+
+    @Test
+    fun aProjectGetsAnIconAndAColor() {
+        runBlocking { notebook.save(IdeaDraft("Luz", "", projectId = notebook.createProject("Recetario").id), null) }
+
+        press(hasContentDescription("Filtros"))
+        press(hasContentDescription("Administrar proyectos"))
+        press(hasContentDescription("Editar proyecto: Recetario"))
+        press(hasContentDescription("Icono: Libro"))
+        press(hasContentDescription("Color: Turquesa"))
+        press(button("Guardar proyecto"))
+
+        screen.waitUntil(WAIT) { notebook.contents.value?.projects?.single()?.style == ProjectStyle(ProjectIcon.Book, ProjectColor.Teal) }
     }
 
     @Test

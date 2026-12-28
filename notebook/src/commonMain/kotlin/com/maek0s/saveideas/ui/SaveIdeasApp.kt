@@ -93,7 +93,7 @@ fun SaveIdeasApp(
     val categories = contents?.categories.orEmpty()
     val projects = contents?.projects.orEmpty()
     val categoryIndex = remember(categories) { categories.associate { it.id to it.name } }
-    val projectIndex = remember(projects) { projects.associate { it.id to it.name } }
+    val projectIndex = remember(projects) { projects.associateBy { it.id } }
     val activeCategoryId = categoryFilter?.takeIf(categoryIndex::containsKey)
     // A project that was deleted elsewhere falls back to "all ideas".
     val activeProject = projectFilterOf(projectKey).let {
@@ -133,7 +133,7 @@ fun SaveIdeasApp(
     val projectName = when (activeProject) {
         ProjectFilter.All -> null
         ProjectFilter.Unassigned -> "Sin proyecto"
-        is ProjectFilter.Only -> projectIndex[activeProject.projectId]
+        is ProjectFilter.Only -> projectIndex[activeProject.projectId]?.name
     }
     // Completed ideas are neither unfinished, favorites nor in development, so those filters are not for them.
     val filters = IdeaFilters(

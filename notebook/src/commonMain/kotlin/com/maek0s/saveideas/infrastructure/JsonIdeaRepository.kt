@@ -7,6 +7,7 @@ import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.NotebookContents
 import com.maek0s.saveideas.domain.NotebookSettings
+import com.maek0s.saveideas.domain.ProjectStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -15,7 +16,10 @@ import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 
-private const val CURRENT_SCHEMA = 9
+private const val CURRENT_SCHEMA = 10
+
+/** The format of a notebook without any project with an icon or a chosen color. */
+private const val ANSWER_SCHEMA = 9
 
 /** The format of a notebook without any answer of Claude. */
 private const val DEVELOPMENT_SCHEMA = 8
@@ -51,7 +55,8 @@ class JsonIdeaRepository(
 
 internal fun encodeNotebook(contents: NotebookContents): String {
     val schema = when {
-        contents.ideas.any { it.answer != null } -> CURRENT_SCHEMA
+        contents.projects.any { it.style != ProjectStyle() } -> CURRENT_SCHEMA
+        contents.ideas.any { it.answer != null } -> ANSWER_SCHEMA
         contents.ideas.any { it.progress != null } -> DEVELOPMENT_SCHEMA
         contents.settings.sectionTitles.isNotEmpty() || contents.settings.appearance != Appearance.System -> SETTINGS_SCHEMA
         contents.ideas.any { it.unfinished } -> UNFINISHED_SCHEMA

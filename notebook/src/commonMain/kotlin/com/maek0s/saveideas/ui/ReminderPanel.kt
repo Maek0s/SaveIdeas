@@ -33,12 +33,9 @@ internal fun reminderMoment(millis: Long, now: Long = currentMillis()): String {
     return "$day a las $time"
 }
 
-/** What the chip of the reminder says. */
-internal fun reminderLabel(remindAt: Long?, now: Long = currentMillis()): String = when {
-    remindAt == null -> "Recordar"
-    remindAt <= now -> "Pendiente de aviso"
-    else -> reminderMoment(remindAt, now).replaceFirstChar(Char::uppercase)
-}
+/** When a reminder that is set will show. */
+internal fun reminderLabel(remindAt: Long, now: Long = currentMillis()): String =
+    if (remindAt <= now) "Pendiente de aviso" else reminderMoment(remindAt, now).replaceFirstChar(Char::uppercase)
 
 /**
  * What the user misses while the system does not show the notifications of the app, or null if it is nothing.
@@ -60,6 +57,7 @@ fun lateReminders(ideas: List<Idea>): String? =
 /** Changes a reminder that is already set. [chosen] is null when it was set before opening the editor. */
 @Composable
 internal fun ReminderPanel(
+    remindAt: Long?,
     chosen: ReminderPreset?,
     defaultPreset: ReminderPreset,
     busy: Boolean,
@@ -67,7 +65,10 @@ internal fun ReminderPanel(
     onSetDefault: (ReminderPreset) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NotebookText("Recordar en", Modifier.semantics { heading() }, role = TextRole.Card)
+        Column {
+            NotebookText("Recordar en", Modifier.semantics { heading() }, role = TextRole.Card)
+            if (remindAt != null) NotebookText(reminderLabel(remindAt), role = TextRole.Small, color = notebookColors.secondary)
+        }
         Chips(Modifier.selectableGroup()) {
             for (preset in ReminderPreset.entries) {
                 FilterChip(preset.label, preset == chosen, enabled = !busy) { onChange(preset) }

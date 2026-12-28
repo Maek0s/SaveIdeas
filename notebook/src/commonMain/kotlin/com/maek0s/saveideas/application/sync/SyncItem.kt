@@ -4,6 +4,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.IdeaCategory
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.ProjectStyle
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -62,10 +63,12 @@ internal fun pendingChanges(contents: NotebookContents, base: Map<SyncKey, SyncI
 internal fun decodeIdea(key: SyncKey, data: JsonObject): Idea =
     json.decodeFromJsonElement<Idea>(data).also { checkId(key, it.id) }
 
-/** The name of a project or a category. */
-internal fun decodeName(key: SyncKey, data: JsonObject): String = when (key.kind) {
-    SyncKind.Project -> json.decodeFromJsonElement<IdeaProject>(data).also { checkId(key, it.id) }.name
-    SyncKind.Category -> json.decodeFromJsonElement<IdeaCategory>(data).also { checkId(key, it.id) }.name
+/** What a project or a category is, apart from its id; a category has no [style]. */
+internal data class NamedItem(val name: String, val style: ProjectStyle = ProjectStyle())
+
+internal fun decodeNamed(key: SyncKey, data: JsonObject): NamedItem = when (key.kind) {
+    SyncKind.Project -> json.decodeFromJsonElement<IdeaProject>(data).also { checkId(key, it.id) }.run { NamedItem(name, style) }
+    SyncKind.Category -> NamedItem(json.decodeFromJsonElement<IdeaCategory>(data).also { checkId(key, it.id) }.name)
     SyncKind.Idea -> error("An idea has no name.")
 }
 

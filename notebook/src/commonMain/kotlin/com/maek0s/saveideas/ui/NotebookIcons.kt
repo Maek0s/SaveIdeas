@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
 
-internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell, Filter, Settings, Forward, Link, Tag, Note, Sections, Bullets, Checkbox, Send, Clock, Contrast, Microphone }
+internal enum class Glyph { Brand, Star, Plus, Search, Close, Back, Trash, Folder, Check, Edit, Bell, Filter, Settings, Forward, Link, Tag, Note, Sections, Bullets, Checkbox, Send, Clock, Contrast, Microphone, Phone, Computer, Globe, Code, Tools, Calculator, Game, Book, Music, Camera, Cart, Home }
 
 @Composable
 internal fun NotebookLogo() {
@@ -59,6 +59,112 @@ internal fun Mark(
                     drawArc(color, 0f, 180f, useCenter = false, Offset(5.5f, 4.5f), Size(13f, 13f), style = stroke)
                     line(12f, 17.5f, 12f, 21f)
                     line(9f, 21f, 15f, 21f)
+                }
+                Glyph.Phone -> {
+                    drawRoundRect(color, Offset(7f, 3f), Size(10f, 18f), CornerRadius(2.5f), style = stroke)
+                    line(11f, 18f, 13f, 18f)
+                }
+                Glyph.Computer -> {
+                    drawRoundRect(color, Offset(3.5f, 4.5f), Size(17f, 11.5f), CornerRadius(2f), style = stroke)
+                    line(12f, 16f, 12f, 20f)
+                    line(8f, 20f, 16f, 20f)
+                }
+                Glyph.Globe -> {
+                    drawCircle(color, 8.5f, Offset(12f, 12f), style = stroke)
+                    drawOval(color, Offset(8f, 3.5f), Size(8f, 17f), style = stroke)
+                    line(3.5f, 12f, 20.5f, 12f)
+                }
+                Glyph.Code -> {
+                    line(8f, 7f, 3f, 12f)
+                    line(3f, 12f, 8f, 17f)
+                    line(16f, 7f, 21f, 12f)
+                    line(21f, 12f, 16f, 17f)
+                    line(13.5f, 5f, 10.5f, 19f)
+                }
+                Glyph.Tools -> drawPath(
+                    // A wrench, with its open end up on the right.
+                    Path().apply {
+                        moveTo(14.5f, 9.5f)
+                        lineTo(14.5f, 6.5f)
+                        lineTo(17.5f, 3.5f)
+                        cubicTo(12f, 2f, 8.5f, 6f, 10f, 10.5f)
+                        lineTo(4f, 16.5f)
+                        cubicTo(2.5f, 18.5f, 5.5f, 21.5f, 7.5f, 20f)
+                        lineTo(13.5f, 14f)
+                        cubicTo(18f, 15.5f, 22f, 12f, 20.5f, 6.5f)
+                        lineTo(17.5f, 9.5f)
+                        close()
+                    },
+                    color, style = stroke,
+                )
+                Glyph.Calculator -> {
+                    drawRoundRect(color, Offset(5f, 3f), Size(14f, 18f), CornerRadius(2.5f), style = stroke)
+                    line(8.5f, 7.5f, 15.5f, 7.5f)
+                    for (y in listOf(12f, 16.5f)) for (x in listOf(8.7f, 12f, 15.3f)) drawCircle(color, 1.1f, Offset(x, y))
+                }
+                Glyph.Game -> {
+                    drawRoundRect(color, Offset(2.5f, 7f), Size(19f, 11f), CornerRadius(5.5f), style = stroke)
+                    line(6f, 12.5f, 10f, 12.5f)
+                    line(8f, 10.5f, 8f, 14.5f)
+                    drawCircle(color, 1.1f, Offset(15f, 14f))
+                    drawCircle(color, 1.1f, Offset(17.5f, 11f))
+                }
+                Glyph.Book -> {
+                    for (side in listOf(1f, -1f)) drawPath(
+                        Path().apply {
+                            fun x(value: Float) = 12f + side * value
+                            moveTo(x(0f), 7f)
+                            cubicTo(x(2f), 5f, x(5f), 4.5f, x(9f), 5f)
+                            lineTo(x(9f), 18f)
+                            cubicTo(x(5f), 17.5f, x(2f), 18f, x(0f), 20f)
+                        },
+                        color, style = stroke,
+                    )
+                    line(12f, 7f, 12f, 20f)
+                }
+                Glyph.Music -> {
+                    drawCircle(color, 2.8f, Offset(7f, 17.5f), style = stroke)
+                    drawCircle(color, 2.8f, Offset(17f, 15.5f), style = stroke)
+                    line(9.8f, 17.5f, 9.8f, 6f)
+                    line(19.8f, 15.5f, 19.8f, 4f)
+                    line(9.8f, 6f, 19.8f, 4f)
+                }
+                Glyph.Camera -> {
+                    drawRoundRect(color, Offset(3f, 7f), Size(18f, 13f), CornerRadius(2.5f), style = stroke)
+                    drawCircle(color, 3.5f, Offset(12f, 13.5f), style = stroke)
+                    line(9f, 4f, 15f, 4f)
+                    line(9f, 4f, 7.5f, 7f)
+                    line(15f, 4f, 16.5f, 7f)
+                }
+                Glyph.Cart -> {
+                    drawPath(
+                        Path().apply {
+                            moveTo(2.5f, 4f)
+                            lineTo(5.5f, 4f)
+                            lineTo(8f, 15.5f)
+                            lineTo(18f, 15.5f)
+                            lineTo(20.5f, 7.5f)
+                            lineTo(6.3f, 7.5f)
+                        },
+                        color, style = stroke,
+                    )
+                    drawCircle(color, 1.4f, Offset(9f, 19.5f))
+                    drawCircle(color, 1.4f, Offset(17f, 19.5f))
+                }
+                Glyph.Home -> {
+                    drawPath(
+                        Path().apply {
+                            moveTo(3f, 11.5f)
+                            lineTo(12f, 4f)
+                            lineTo(21f, 11.5f)
+                            moveTo(5.5f, 9.5f)
+                            lineTo(5.5f, 20f)
+                            lineTo(18.5f, 20f)
+                            lineTo(18.5f, 9.5f)
+                        },
+                        color, style = stroke,
+                    )
+                    line(12f, 20f, 12f, 15f)
                 }
                 Glyph.Contrast -> {
                     drawCircle(color, 8f, Offset(12f, 12f), style = stroke)

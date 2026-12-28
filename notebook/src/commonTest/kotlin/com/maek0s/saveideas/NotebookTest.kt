@@ -12,6 +12,7 @@ import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.InvalidCategoryName
 import com.maek0s.saveideas.domain.InvalidProjectName
 import com.maek0s.saveideas.domain.ProjectFilter
+import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.application.deliverReminders
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ class NotebookTest {
         val disk = FakeFileSystem()
         val directory = "/notebook".toPath()
         val file = directory / "notebook.json"
-        val original = """{"schema":10,"ideas":[]}"""
+        val original = """{"schema":11,"ideas":[]}"""
         disk.createDirectories(directory)
         disk.write(file) { writeUtf8(original) }
         val notebook = IdeaNotebook(JsonIdeaRepository(directory, disk))
@@ -149,7 +150,7 @@ class NotebookTest {
         val video = notebook.createProject("Vídeo")
         assertEquals("App de recetas", app.name)
         assertFailsWith<InvalidProjectName> { notebook.createProject("app de RECETAS") }
-        assertFailsWith<InvalidProjectName> { notebook.renameProject(video.id, "App de recetas") }
+        assertFailsWith<InvalidProjectName> { notebook.editProject(video.id, "App de recetas", ProjectStyle()) }
 
         val inApp = notebook.save(IdeaDraft("Pantalla de inicio", "", projectId = app.id), null).idea
         val loose = notebook.save(IdeaDraft("Suelta", ""), null).idea
@@ -160,7 +161,7 @@ class NotebookTest {
         assertEquals(listOf(moved), filterIdeas(reopened.ideas, "", false, project = ProjectFilter.Only(video.id)))
         assertTrue(filterIdeas(reopened.ideas, "", false, project = ProjectFilter.Unassigned).isEmpty())
 
-        notebook.renameProject(app.id, "Recetario")
+        notebook.editProject(app.id, "Recetario", ProjectStyle())
         notebook.deleteProject(video.id)
         val after = IdeaNotebook(JsonIdeaRepository(directory, disk)).load()
         assertEquals(listOf(app.copy(name = "Recetario")), after.projects)

@@ -12,6 +12,7 @@ import com.maek0s.saveideas.domain.IdeaDraft
 import com.maek0s.saveideas.domain.IdeaProject
 import com.maek0s.saveideas.domain.IdeaSubmission
 import com.maek0s.saveideas.domain.NotebookContents
+import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.categoryName
 import com.maek0s.saveideas.domain.completed
@@ -19,6 +20,8 @@ import com.maek0s.saveideas.domain.completedIfTested
 import com.maek0s.saveideas.domain.projectName
 import com.maek0s.saveideas.domain.remindersFiredElsewhere
 import com.maek0s.saveideas.domain.sectionTitle
+import com.maek0s.saveideas.domain.titleKey
+import com.maek0s.saveideas.domain.withNumberedTitles
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -64,7 +67,7 @@ class IdeaNotebook(
     /**
      * Stores [draft] as a new idea or, with [id], in that one. [opened] is the idea as the editor showed it: what
      * changed in the notebook since then is kept, a text changed in both places goes to a copy, and an idea that
-     * was deleted comes back. Without [opened] the draft overwrites the idea.
+     * was deleted comes back. Without [opened] the draft overwrites the idea. A title that is taken gets a number.
      */
     suspend fun save(draft: IdeaDraft, id: String?, opened: Idea? = null): SavedIdea {
         require(draft.title.isNotBlank()) { "El título es obligatorio." }
@@ -72,6 +75,8 @@ class IdeaNotebook(
         val contents = update { contents ->
             val now = timestamp()
             val known = draft.withKnownReferences(contents)
+            fun NotebookContents.numbering(ideas: List<Idea>, retitled: Boolean) =
+                copy(ideas = withNumberedTitles(ideas, saved.id, retitled))
             if (id == null) {
                 saved = Idea(
                     id = Uuid.random().toString(),
@@ -85,7 +90,7 @@ class IdeaNotebook(
                     remindAt = known.remindAt?.takeIf { it > now },
                     unfinished = known.unfinished,
                 )
-                return@update contents.copy(ideas = contents.ideas + saved)
+                return@update contents.numbering(contents.ideas + saved, retitled = true)
             }
             val before = opened?.withKnownReferences(contents)
             val stored = contents.ideas.find { it.id == id }
@@ -95,9 +100,11 @@ class IdeaNotebook(
             saved = merge.copy ?: merge.idea
             val ideas = if (stored == null) contents.ideas + merge.idea
             else contents.ideas.map { if (it.id == id) merge.idea else it }
-            contents.copy(ideas = ideas + listOfNotNull(merge.copy))
+            // A copy already has a title of its own.
+            if (merge.copy != null) contents.copy(ideas = ideas + merge.copy)
+            else contents.numbering(ideas, retitled = titleKey(known.title) != titleKey((before ?: current).title))
         }
-        return SavedIdea(contents, saved)
+        return SavedIdea(contents, contents.ideas.first { it.id == saved.id })
     }
 
     /**
@@ -275,19 +282,23 @@ class IdeaNotebook(
         )
     }
 
-    suspend fun createProject(input: String): IdeaProject {
+    suspend fun createProject(input: String, style: ProjectStyle = ProjectStyle()): IdeaProject {
         val id = Uuid.random().toString()
         val contents = update {
             val name = projectName(input, it.projects)
-            it.copy(projects = it.projects + IdeaProject(id, name))
+            it.copy(projects = it.projects + IdeaProject(id, name, style.icon, style.color))
         }
         return contents.projects.last()
     }
 
-    suspend fun renameProject(id: String, input: String): NotebookContents = update { contents ->
+    suspend fun editProject(id: String, input: String, style: ProjectStyle): NotebookContents = update { contents ->
         check(contents.projects.any { it.id == id })
         val name = projectName(input, contents.projects.filterNot { it.id == id })
-        contents.copy(projects = contents.projects.map { if (it.id == id) it.copy(name = name) else it })
+        contents.copy(
+            projects = contents.projects.map {
+                if (it.id == id) it.copy(name = name, icon = style.icon, color = style.color) else it
+            },
+        )
     }
 
     /** Removes the project; its ideas stay in the notebook without a project. */

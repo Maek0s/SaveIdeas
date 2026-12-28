@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.maek0s.saveideas.domain.Appearance
 import com.maek0s.saveideas.domain.IdeaProject
+import com.maek0s.saveideas.domain.ProjectColor
 
 internal data class NotebookColors(
     val canvas: Color,
@@ -40,9 +41,11 @@ internal data class NotebookColors(
     val unfinished: Ink,
     /** The idea is being developed. */
     val development: Ink,
-    /** One for each project; [inkIndexes] shares them out. None looks like [unfinished] or [development]. */
+    /** One for each [ProjectColor], in its order; [inkIndexes] shares them out. None looks like [unfinished] or [development]. */
     val inks: List<Ink>,
-)
+) {
+    fun ink(color: ProjectColor): Ink = inks[color.ordinal]
+}
 
 /** A text and the surface it is written on. */
 internal data class Ink(val text: Color, val surface: Color)
@@ -114,11 +117,11 @@ internal val Night = NotebookColors(
 
 /**
  * The color of each project of [ids], out of [count]. It depends only on the projects there are, so every device
- * shows the same one, and none is repeated while there are free colors.
+ * shows the same one, and none is repeated while there are free colors. The ones in [chosen] are kept.
  */
-internal fun inkIndexes(ids: List<String>, count: Int): Map<String, Int> {
-    val free = MutableList(count) { true }
-    return ids.sorted().associateWith { id ->
+internal fun inkIndexes(ids: List<String>, count: Int, chosen: Map<String, Int> = emptyMap()): Map<String, Int> {
+    val free = MutableList(count) { it !in chosen.values }
+    return chosen + (ids - chosen.keys).sorted().associateWith { id ->
         if (free.none { it }) free.fill(true)
         var index = id.hashCode().mod(count)
         while (!free[index]) index = (index + 1) % count
@@ -129,7 +132,10 @@ internal fun inkIndexes(ids: List<String>, count: Int): Map<String, Int> {
 
 /** The color of each project by its id. */
 internal fun projectInks(projects: List<IdeaProject>, colors: NotebookColors): Map<String, Ink> =
-    inkIndexes(projects.map(IdeaProject::id), colors.inks.size).mapValues { colors.inks[it.value] }
+    inkIndexes(
+        projects.map(IdeaProject::id), colors.inks.size,
+        chosen = projects.mapNotNull { project -> project.color?.let { project.id to it.ordinal } }.toMap(),
+    ).mapValues { colors.inks[it.value] }
 
 private val LocalColors = staticCompositionLocalOf { Day }
 internal val notebookColors: NotebookColors
