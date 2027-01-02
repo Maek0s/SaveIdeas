@@ -23,6 +23,7 @@ import com.maek0s.saveideas.domain.ProjectColor
 import com.maek0s.saveideas.domain.ProjectIcon
 import com.maek0s.saveideas.domain.ProjectStyle
 import com.maek0s.saveideas.reminder.remindsOnTime
+import com.maek0s.saveideas.widget.QuickCaptureActivity
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -162,6 +163,35 @@ class NotebookFlowsTest {
         waitFor(button("Enviar a desarrollo"))
         press(button("Más tarde"))
         waitFor(titleField)
+    }
+
+    @Test
+    fun anIdeaSavedFromTheWidgetIsOfferedToSend() {
+        runBlocking {
+            app.development.settings.save("https://api.anthropic.com/v1/claude_code/routines/trig_test/fire", "test-key")
+        }
+
+        screen.activity.startActivity(QuickCaptureActivity.intent(app, dictate = false))
+        waitFor(titleField)
+        screen.onNode(titleField).performTextInput("Luz")
+        press(button("Guardar idea"))
+
+        waitFor(button("Enviar a desarrollo"))
+        press(button("Más tarde"))
+        screen.waitUntil(WAIT) { ideas().size == 1 }
+    }
+
+    @Test
+    fun theListCanBeDividedByProject() {
+        runBlocking {
+            notebook.save(IdeaDraft("Luz", "", projectId = notebook.createProject("Recetario").id), null)
+            notebook.save(IdeaDraft("Agua", ""), null)
+        }
+
+        press(hasContentDescription("Agrupar por proyecto"))
+
+        waitFor(hasText("Sin proyecto"))
+        screen.onNode(hasText("Recetario")).assertExists()
     }
 
     @Test

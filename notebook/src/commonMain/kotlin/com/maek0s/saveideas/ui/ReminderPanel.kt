@@ -70,7 +70,7 @@ internal fun ReminderPanel(
             if (remindAt != null) NotebookText(reminderLabel(remindAt), role = TextRole.Small, color = notebookColors.secondary)
         }
         Chips(Modifier.selectableGroup()) {
-            for (preset in ReminderPreset.entries) {
+            for (preset in ReminderPreset.offered) {
                 FilterChip(preset.label, preset == chosen, enabled = !busy) { onChange(preset) }
             }
         }
