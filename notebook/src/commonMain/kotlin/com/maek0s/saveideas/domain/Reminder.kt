@@ -8,7 +8,10 @@ private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
 private const val DAY = 24 * HOUR
 
-/** Delays offered when the user asks to be reminded of an idea "in X time". */
+/**
+ * Delays to be reminded of an idea "in X time". Only the [offered] ones can be chosen; the longer ones stay so that
+ * notebooks that have them as the usual delay can still be read.
+ */
 @Serializable
 enum class ReminderPreset(val label: String, val delayMillis: Long) {
     ThirtyMinutes("30 minutos", 30 * MINUTE),
@@ -20,6 +23,11 @@ enum class ReminderPreset(val label: String, val delayMillis: Long) {
     OneMonth("1 mes", 30 * DAY);
 
     fun from(now: Long): Long = now + delayMillis
+
+    companion object {
+        /** An idea waits a few days at most: later it is usually developed already. */
+        val offered: List<ReminderPreset> get() = entries.filter { it.delayMillis <= ThreeDays.delayMillis }
+    }
 }
 
 /** Whether the app is light or dark. */
@@ -34,7 +42,10 @@ data class NotebookSettings(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val sectionTitles: List<String> = emptyList(),
     /** Stored only when the user chooses one, for earlier versions. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val appearance: Appearance = Appearance.System,
-)
+) {
+    /** [defaultReminder] or, if it was chosen when longer delays were offered, the longest one there is now. */
+    val usualReminder: ReminderPreset get() = defaultReminder.takeIf { it in ReminderPreset.offered } ?: ReminderPreset.ThreeDays
+}
 
 /** Ideas whose reminder is due at [now], oldest first. */
 fun dueReminders(ideas: List<Idea>, now: Long): List<Idea> =

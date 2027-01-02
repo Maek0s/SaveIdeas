@@ -15,13 +15,14 @@ class QuickCaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val notebook = (application as SaveIdeasApplication).notebook
+        val app = application as SaveIdeasApplication
         val dictation = SpeechDictation.on(this).also { dictation = it }
         val dictate = dictation != null && intent.getBooleanExtra(DICTATE, false)
         setContent {
             QuickCaptureApp(
-                notebook, onFinish = ::finishAndRemoveTask, onReminderChosen = ::requestReminderPermission,
+                app.notebook, onFinish = ::finishAndRemoveTask, onReminderChosen = ::requestReminderPermission,
                 dictation = dictation, dictateOnOpen = dictate,
+                development = app.development,
             )
         }
     }

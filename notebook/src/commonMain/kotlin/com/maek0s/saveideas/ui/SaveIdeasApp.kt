@@ -28,6 +28,7 @@ import com.maek0s.saveideas.domain.Idea
 import com.maek0s.saveideas.domain.ProjectFilter
 import com.maek0s.saveideas.domain.ReminderPreset
 import com.maek0s.saveideas.domain.filterIdeas
+import com.maek0s.saveideas.domain.groupByProject
 import com.maek0s.saveideas.domain.inDevelopment
 import kotlinx.coroutines.launch
 
@@ -80,6 +81,8 @@ fun SaveIdeasApp(
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var projectKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    // Whether the list is divided by project.
+    var grouped by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var manageCategories by rememberSaveable { mutableStateOf(false) }
     var manageProjects by rememberSaveable { mutableStateOf(false) }
@@ -122,6 +125,7 @@ fun SaveIdeasApp(
         filterIdeas(ideas, query, false, activeCategoryId, activeProject, completed = true)
     }
     val filtered = if (completed) completedIdeas else pendingIdeas
+    val groups = remember(filtered, projects, grouped) { if (grouped) groupByProject(filtered, projects) else null }
     val activeCategory = categoryIndex[activeCategoryId]
     fun openEditor(idea: Idea?) {
         editorId = idea?.id ?: NEW_IDEA
@@ -204,7 +208,7 @@ fun SaveIdeasApp(
                     },
                     initialCategoryIds = listOfNotNull(activeCategoryId),
                     initialProjectId = activeProjectId,
-                    defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
+                    defaultReminder = contents?.settings?.usualReminder ?: ReminderPreset.OneDay,
                     onReminderChosen = onReminderChosen,
                     handleBack = handleBack,
                     development = development,
@@ -299,6 +303,7 @@ fun SaveIdeasApp(
                                                 framed = false,
                                             )
                                         }
+                                        GroupButton(grouped, contents != null) { grouped = !grouped }
                                         FilterButton(filters.count, showFilters, contents != null) { showFilters = !showFilters }
                                     }
                                     AnimatedVisibility(showFilters) {
@@ -407,15 +412,16 @@ fun SaveIdeasApp(
                                     EmptyNotebook(title, hint)
                                 }
                             }
-                            items(filtered, key = Idea::id) { idea ->
+                            fun cards(shown: List<Idea>) = items(shown, key = Idea::id) { idea ->
                                 IdeaCard(
                                     idea, idea.categoryIds.mapNotNull(categoryIndex::get), !state.busy,
                                     onOpen = { model.clearError(); openEditor(idea) },
                                     onFavorite = { scope.launch { model.toggleFavorite(idea.id) } },
                                     // Without moving, which would leave the ideas behind the filters while these open.
                                     modifier = Modifier.animateItem(placementSpec = null),
-                                    project = idea.projectId?.let(projectIndex::get),
-                                    projectInk = idea.projectId?.let(inks::get),
+                                    // Under the name of its project there is no need to repeat it.
+                                    project = idea.projectId?.takeUnless { grouped }?.let(projectIndex::get),
+                                    projectInk = idea.projectId?.takeUnless { grouped }?.let(inks::get),
                                     delivery = deliveries[idea.id],
                                     onDevelopment = if (
                                         if (development == null) idea.inDevelopment
@@ -424,6 +430,17 @@ fun SaveIdeasApp(
                                         { model.clearError(); developingId = idea.id }
                                     } else null,
                                 )
+                            }
+                            if (groups == null) {
+                                cards(filtered)
+                            } else {
+                                for (group in groups) {
+                                    val project = group.project
+                                    item(key = "project-${project?.id.orEmpty()}") {
+                                        ProjectHeading(project, project?.id?.let(inks::get), group.ideas.size)
+                                    }
+                                    cards(group.ideas)
+                                }
                             }
                             if (!completed && completedIdeas.isNotEmpty()) {
                                 item(key = "completed") {

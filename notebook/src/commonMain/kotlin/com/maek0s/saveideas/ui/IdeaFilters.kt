@@ -72,6 +72,17 @@ internal fun FilterButton(count: Int, open: Boolean, enabled: Boolean, onClick: 
     }
 }
 
+/** Divides the list by project, or puts it back together. */
+@Composable
+internal fun GroupButton(grouped: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = notebookColors
+    IconAction(
+        Glyph.Folder, "Agrupar por proyecto", onClick,
+        Modifier.background(if (grouped) colors.brandSubtle else colors.panel, ControlShape),
+        enabled = enabled, checked = grouped, filled = false,
+    )
+}
+
 /** Every filter in one place. Each choice is applied at once, so the list below shows it. */
 @Composable
 internal fun FilterPanel(

@@ -112,3 +112,16 @@ fun filterIdeas(
         .sortedByDescending { sentOnly && it.needsUser }
         .toList()
 }
+
+/** The ideas of one project; [project] is null for those that have none. */
+data class ProjectGroup(val project: IdeaProject?, val ideas: List<Idea>)
+
+/**
+ * [ideas] divided by project, in the order of [projects] and with those without one at the end. Each group keeps the
+ * order of [ideas], and the projects without any are left out.
+ */
+fun groupByProject(ideas: List<Idea>, projects: List<IdeaProject>): List<ProjectGroup> {
+    val known = projects.mapTo(mutableSetOf(), IdeaProject::id)
+    val byProject = ideas.groupBy { idea -> idea.projectId?.takeIf(known::contains) }
+    return (projects + null).mapNotNull { project -> byProject[project?.id]?.let { ProjectGroup(project, it) } }
+}

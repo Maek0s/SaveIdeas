@@ -20,10 +20,12 @@ fun QuickCaptureApp(
     onReminderChosen: () -> Unit = {},
     dictation: Dictation? = null,
     dictateOnOpen: Boolean = false,
+    development: IdeaDevelopment? = null,
 ) {
     IdeaCreationApp(
         notebook, onFinish,
         overlay = true, onReminderChosen = onReminderChosen, dictation = dictation, dictateOnOpen = dictateOnOpen,
+        development = development,
     )
 }
 
@@ -93,7 +95,7 @@ private fun IdeaCreationApp(
             focusTitleOnOpen = overlay && !dictateOnOpen && (contents != null || state.error != null),
             initialCategoryIds = initialCategoryIds,
             initialProjectId = initialProjectId,
-            defaultReminder = contents?.settings?.defaultReminder ?: ReminderPreset.OneDay,
+            defaultReminder = contents?.settings?.usualReminder ?: ReminderPreset.OneDay,
             onReminderChosen = onReminderChosen,
             overlay = overlay,
             handleBack = handleBack,

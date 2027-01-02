@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.maek0s.saveideas.application.Delivery
@@ -215,6 +217,24 @@ private fun Badge(label: String, ink: Ink, icon: Glyph? = null) {
     ) {
         if (icon != null) Mark(icon, ink.text, Modifier.size(13.dp))
         NotebookText(label, role = TextRole.Caption, color = ink.text, maxLines = 1)
+    }
+}
+
+/** The name above the ideas of a project in the divided list; null is for those without one. */
+@Composable
+internal fun ProjectHeading(project: IdeaProject?, ink: Ink?, count: Int) {
+    val colors = notebookColors
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp).semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Mark(project?.icon?.glyph ?: Glyph.Folder, ink?.text ?: colors.secondary, Modifier.size(18.dp))
+        NotebookText(
+            project?.name ?: "Sin proyecto", Modifier.weight(1f, fill = false),
+            role = TextRole.Card, color = ink?.text ?: colors.text, maxLines = 1,
+        )
+        NotebookText(count.toString(), role = TextRole.Small, color = colors.secondary)
     }
 }
 

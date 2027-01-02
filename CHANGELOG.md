@@ -2,6 +2,12 @@
 
 El detalle de cada versión publicada está en [GitHub Releases](https://github.com/Maek0s/SaveIdeas/releases).
 
+## Sin publicar
+
+- Un botón junto a los filtros agrupa la lista por proyectos.
+- Los recordatorios llegan como mucho a 3 días: desaparecen 1 semana y 1 mes. Los que ya estaban puestos conservan su fecha, y si el plazo habitual era uno de esos dos, ahora es de 3 días.
+- Al guardar una idea desde el widget de Android, también se ofrece enviarla a desarrollo.
+
 ## 1.3.0 (2026-12-28)
 
 - Los títulos repetidos se numeran solos: «Mejoras» pasa a «Mejoras 1#» y la nueva idea es «Mejoras 2#».
