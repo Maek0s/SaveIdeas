@@ -156,6 +156,8 @@ kotlin {
         named("desktopTest") {
             dependencies {
                 implementation(libs.mockwebserver)
+                // Finds what to press by its text: positions change with the fonts of each system.
+                implementation(libs.compose.ui.test.junit4)
             }
         }
         named("desktopMain") {
